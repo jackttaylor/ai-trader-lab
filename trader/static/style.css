@@ -15,6 +15,7 @@
   --up: #0aac23;
   --down: #eb6263;
   --warn: #d28e05;
+  --chart-grid: #0f1215;
   --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font: 12px/1.5 var(--mono);
 }
@@ -188,3 +189,4 @@ th { white-space: nowrap; }
 .legend { flex-wrap: wrap; row-gap: 2px; }
 .kpis, .controls { flex-shrink: 0; }
 @media (max-width: 1250px) { header { flex-wrap: wrap; row-gap: 6px; } #phase { max-width: 40vw; } }
+.verdict { display: inline-block; white-space: nowrap; overflow-wrap: normal; }

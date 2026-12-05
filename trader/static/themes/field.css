@@ -1,0 +1,64 @@
+/* FIELD (LIGHT): iOS light grouped-list look, white cards on #f2f2f7, OSINT monospace telemetry and hairline grid. */
+:root {
+  color-scheme: light;
+  --bg: #f2f2f7;
+  --surface-1: #ffffff;
+  --surface-2: #f2f2f7;
+  --border: #e5e5ea;
+  --border-hi: #d1d1d6;
+  --text-primary: #1c1c1e;
+  --text-secondary: #6c6c70;
+  --dim: #8e8e93;
+  --accent: #007aff;
+  --series-1: #007aff;
+  --benchmark: #8e8e93;
+  --up: #248a3d;
+  --down: #d70015;
+  --warn: #c93400;
+  --chart-grid: #eef0f3;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+  font: 13px/1.45 var(--sans);
+}
+body {
+  background-image:
+    linear-gradient(rgba(0,0,0,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,0,0,.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+body::after { display: none; }
+::selection { color: #fff; }
+header { background: rgba(255,255,255,.8); backdrop-filter: blur(20px) saturate(180%); border-bottom: 1px solid var(--border); }
+.brand { font-family: var(--sans); font-weight: 700; }
+.brand .logo { text-shadow: none; }
+.card { border: 0; border-radius: 16px; box-shadow: 0 1px 2px rgba(0,0,0,.05), 0 6px 20px rgba(0,0,0,.05); }
+.card::before, .card::after { display: none; }
+.card h2 { border-bottom: 1px solid var(--border); font-family: var(--mono); }
+.card h2 > span:first-child { color: var(--accent); }
+button { border-radius: 10px; border: 0; background: var(--surface-2); color: var(--text-primary); font-family: var(--sans); text-transform: none; letter-spacing: 0; font-size: 12px; font-weight: 600; }
+button:hover { background: #e5e5ea; color: var(--text-primary); }
+button.go { background: var(--accent); color: #fff; font-size: 14px; padding: 12px; }
+button.go:hover { background: #0062cc; color: #fff; }
+.pill { border-radius: 999px; font-family: var(--mono); background: var(--surface-2); }
+.pill.running { border-color: var(--up); color: var(--up); box-shadow: none; }
+.ok-dot { color: var(--up); text-shadow: none; }
+.kpi .value { font-family: var(--sans); font-weight: 600; font-size: 20px; }
+input, select { border-radius: 10px; background: var(--surface-2); border: 1px solid transparent; color: var(--text-primary); font-family: var(--sans); font-size: 13px; padding: 8px 10px; color-scheme: light; }
+input:focus, select:focus { background: #fff; border-color: var(--accent); }
+textarea { background: var(--surface-2); color: var(--text-primary); border-radius: 10px; border: 0; }
+.modes label { border-radius: 12px; border-color: var(--border); }
+.modes label:has(input:checked) { background: rgba(0,122,255,.07); border-color: var(--accent); }
+.modes b { font-family: var(--sans); letter-spacing: 0; font-size: 13px; }
+.fields label { font-family: var(--mono); }
+table td { font-family: var(--sans); }
+td.num, th { font-family: var(--mono); }
+.verdict { border-radius: 999px; border: 0; background: var(--surface-2); }
+.chart, .lc { border: 1px solid var(--border); border-radius: 10px; }
+.lc .pt { stroke: #fff; }
+#sessions tbody tr.picked, #history tbody tr.selected { background: rgba(0,122,255,.08); box-shadow: inset 3px 0 0 var(--accent); }
+#history tbody tr:hover, #top tbody tr:hover { background: var(--surface-2); }
+pre { background: var(--surface-2); color: var(--text-primary); }
+code { color: var(--accent); }
+.ev.thinking { color: var(--text-secondary); }
+.flash.error { color: var(--down); }
+footer { border-top: 0; }
+.dataset { border-bottom: 0; }

@@ -1,0 +1,60 @@
+/* GLASS OPS: iOS frosted-glass cards over a dark field, OSINT telemetry in monospace. */
+:root {
+  --bg: #05070a;
+  --surface-1: rgba(255, 255, 255, 0.055);
+  --surface-2: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-hi: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1a6;
+  --dim: #6e6e73;
+  --accent: #30d158;
+  --series-1: #0a84ff;
+  --up: #30d158;
+  --down: #ff453a;
+  --warn: #ff9f0a;
+  --chart-grid: rgba(255, 255, 255, 0.04);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", Inter, system-ui, sans-serif;
+  font: 13px/1.45 var(--sans);
+}
+body {
+  background:
+    radial-gradient(900px 600px at 12% -10%, rgba(10, 132, 255, .18), transparent 60%),
+    radial-gradient(800px 600px at 100% 10%, rgba(48, 209, 88, .12), transparent 60%),
+    radial-gradient(700px 500px at 50% 110%, rgba(191, 90, 242, .10), transparent 60%),
+    #05070a;
+  background-attachment: fixed;
+}
+body::after { display: none; }
+header { background: rgba(10, 12, 16, .6); backdrop-filter: blur(24px) saturate(160%); border-bottom: 1px solid var(--border); }
+.brand { font-family: var(--sans); letter-spacing: .02em; font-size: 15px; }
+.brand .dim { font-family: var(--mono); font-size: 11px; }
+.card {
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 18px;
+  backdrop-filter: blur(30px) saturate(150%); box-shadow: 0 10px 30px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.card::before, .card::after { display: none; }
+.card h2 { border-bottom: 0; font-family: var(--mono); font-size: 10px; padding-bottom: 0; margin-bottom: 12px; }
+.card h2 > span:first-child { color: var(--text-secondary); }
+.card h2 > span:first-child::first-letter { color: var(--accent); }
+button { border-radius: 999px; font-family: var(--sans); letter-spacing: .02em; text-transform: none; font-size: 12px; font-weight: 600; background: var(--surface-2); border-color: transparent; }
+button.go { background: var(--accent); color: #000; border: 0; font-size: 14px; padding: 12px; }
+button.go:hover { filter: brightness(1.1); background: var(--accent); }
+.pill { border-radius: 999px; font-family: var(--mono); }
+.kpi { border-left: 0; padding: 0 14px; }
+.kpi .label { font-family: var(--mono); }
+.kpi .value { font-family: var(--sans); font-weight: 600; font-size: 20px; letter-spacing: -.01em; }
+input, select { border-radius: 10px; background: rgba(255,255,255,.06); border-color: transparent; font-family: var(--sans); font-size: 13px; padding: 8px 10px; }
+input:focus, select:focus { border-color: var(--series-1); box-shadow: 0 0 0 3px rgba(10,132,255,.25); }
+.fields label { font-family: var(--mono); }
+.modes label { border-radius: 12px; border-color: transparent; background: rgba(255,255,255,.04); }
+.modes label:has(input:checked) { background: rgba(48,209,88,.12); border-color: rgba(48,209,88,.5); }
+.modes b { font-family: var(--sans); letter-spacing: 0; font-size: 13px; }
+table td { font-family: var(--sans); }
+table td.num { font-family: var(--mono); }
+th { font-family: var(--mono); }
+.verdict { border-radius: 999px; border: 0; background: rgba(255,255,255,.08); }
+.chart, .lc { border: 0; border-radius: 12px; background: rgba(0,0,0,.25); }
+#sessions tbody tr.picked, #history tbody tr.selected { background: rgba(48,209,88,.08); box-shadow: none; }
+footer { border-top: 0; font-family: var(--mono); }
+.dataset { border-bottom: 0; font-family: var(--mono); }

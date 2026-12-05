@@ -1,4 +1,5 @@
 /* AI Trader Lab dashboard: live view of the research loop. */
+const GRID = () => getComputedStyle(document.documentElement).getPropertyValue("--chart-grid").trim() || "#0f1215";
 const LC = LightweightCharts;
 const $ = (s) => document.querySelector(s);
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -16,7 +17,7 @@ let pinned = false;       // user clicked a row: stop auto-following the newest 
 const chartOpts = () => ({
   autoSize: true,
   layout: { background: { color: css("--bg") }, textColor: css("--text-secondary"), fontSize: 10, fontFamily: css("--mono"), attributionLogo: false },
-  grid: { vertLines: { color: "#0f1215" }, horzLines: { color: "#0f1215" } },
+  grid: { vertLines: { color: GRID() }, horzLines: { color: GRID() } },
   rightPriceScale: { borderColor: css("--border") },
   timeScale: { borderColor: css("--border"), minBarSpacing: 0.01 },
   crosshair: { mode: LC.CrosshairMode.Normal },

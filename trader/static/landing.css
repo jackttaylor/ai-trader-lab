@@ -41,7 +41,7 @@ button.go:disabled { opacity: .4; cursor: wait; }
 .dot-swatch.hollow { background: none; border: 1px solid var(--dim); }
 .lc { width: 100%; height: 190px; display: block; border: 1px solid var(--border); background: var(--bg); }
 .lc text { fill: var(--dim); font: 10px var(--mono); }
-.lc .grid { stroke: #0f1215; }
+.lc .grid { stroke: var(--chart-grid); }
 .lc .zero { stroke: var(--border-hi); stroke-dasharray: 3 3; }
 .lc .best { fill: none; stroke: var(--accent); stroke-width: 2; }
 .lc .pt { fill: var(--text-secondary); stroke: var(--bg); stroke-width: 2; }

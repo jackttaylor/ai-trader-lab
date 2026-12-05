@@ -119,6 +119,7 @@ modeHint(); refresh(); setInterval(refresh, 5000);
 
 /* ---------- overview visuals ---------- */
 const SERIES = ["#338ced", "#e76624", "#00a888"]; // validated categorical slots 1-3 (dark)
+const GRID = () => getComputedStyle(document.documentElement).getPropertyValue("--chart-grid").trim() || "#0f1215";
 const LC = window.LightweightCharts;
 const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let eqChart = null, eqSeries = [];
@@ -128,7 +129,7 @@ function ensureEqChart() {
   eqChart = LC.createChart($("#eq-chart"), {
     autoSize: true,
     layout: { background: { color: cssv("--bg") }, textColor: cssv("--text-secondary"), fontSize: 10, fontFamily: cssv("--mono"), attributionLogo: false },
-    grid: { vertLines: { color: "#0f1215" }, horzLines: { color: "#0f1215" } },
+    grid: { vertLines: { color: GRID() }, horzLines: { color: GRID() } },
     rightPriceScale: { borderColor: cssv("--border") },
     // strategies can come from different markets and years, so the x-axis is "bars since out-of-sample start"
     timeScale: { borderColor: cssv("--border"), minBarSpacing: 0.01, tickMarkFormatter: (t) => `+${Math.round(t / 86400)}` },
