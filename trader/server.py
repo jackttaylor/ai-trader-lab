@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -23,6 +24,16 @@ class HintIn(BaseModel):
     text: str
 
 
+def _read_json(p: Path):
+    """Read a JSON file the loop may be rewriting (Windows can briefly lock it)."""
+    for attempt in range(10):
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except (PermissionError, json.JSONDecodeError):
+            time.sleep(0.05)
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
 def create_app(session_dir: Path) -> FastAPI:
     app = FastAPI(title="AI Trader Lab")
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -37,7 +48,7 @@ def create_app(session_dir: Path) -> FastAPI:
     @app.get("/api/state")
     def state():
         p = session_dir / "state.json"
-        return JSONResponse(json.loads(p.read_text()) if p.exists() else {"status": "waiting"})
+        return JSONResponse(_read_json(p) if p.exists() else {"status": "waiting"})
 
     @app.get("/api/iterations/{n}")
     def iteration(n: int):
@@ -47,7 +58,7 @@ def create_app(session_dir: Path) -> FastAPI:
         out = {"n": n}
         for name in ("proposal", "result", "review"):
             p = d / f"{name}.json"
-            out[name] = json.loads(p.read_text()) if p.exists() else None
+            out[name] = _read_json(p) if p.exists() else None
         out["has_report"] = (d / "report.html").exists()
         return out
 
@@ -66,16 +77,17 @@ def create_app(session_dir: Path) -> FastAPI:
             pos, seq = 0, since
             while True:
                 if path.exists():
-                    with path.open() as f:
+                    with path.open("rb") as f:
                         f.seek(pos)
-                        for line in f:
-                            if not line.endswith("\n"):
+                        for raw in f:
+                            if not raw.endswith(b"\n"):
                                 break
-                            pos += len(line.encode())
+                            pos += len(raw)
+                            line = raw.decode("utf-8").rstrip("\r\n")
                             ev = json.loads(line)
                             if ev["seq"] > seq:
                                 seq = ev["seq"]
-                                yield f"id: {seq}\ndata: {line}\n"
+                                yield f"id: {seq}\ndata: {line}\n\n"
                 yield ": keepalive\n\n"
                 await asyncio.sleep(0.5)
 

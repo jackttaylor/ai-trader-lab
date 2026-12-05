@@ -24,7 +24,7 @@ def run_backtest(code: str, param_grid, dataset: Dataset, out_dir: Path, iterati
            "split_index": dataset.split_index, "out_dir": str(out_dir.resolve()),
            "iteration": iteration, "cash": cash, "commission": commission}
     job_path = out_dir / "job.json"
-    job_path.write_text(json.dumps(job))
+    job_path.write_text(json.dumps(job), encoding="utf-8")
     root = Path(__file__).resolve().parent.parent
     try:
         proc = subprocess.run([sys.executable, "-m", "trader.backtest_worker", str(job_path.resolve())],
@@ -34,7 +34,7 @@ def run_backtest(code: str, param_grid, dataset: Dataset, out_dir: Path, iterati
     res_path = out_dir / "result.json"
     if not res_path.exists():
         return {"ok": False, "error": f"Worker crashed (exit {proc.returncode}): {proc.stderr[-2000:]}"}
-    return json.loads(res_path.read_text())
+    return json.loads(res_path.read_text(encoding="utf-8"))
 
 
 def score(result: dict, min_trades: int = 8) -> float | None:

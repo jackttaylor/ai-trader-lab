@@ -18,7 +18,13 @@ _lock = threading.Lock()
 
 def _atomic_write(path: Path, data) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, indent=2, default=str))
+    tmp.write_text(json.dumps(data, indent=2, default=str), encoding="utf-8")
+    for attempt in range(20):  # Windows: replace fails while a reader has the file open
+        try:
+            tmp.replace(path)
+            return
+        except PermissionError:
+            time.sleep(0.05)
     tmp.replace(path)
 
 
@@ -29,8 +35,8 @@ class Journal:
         self.events_path = root / "events.jsonl"
         self.state_path = root / "state.json"
         self.control_path = root / "control.json"
-        self._seq = sum(1 for _ in self.events_path.open()) if self.events_path.exists() else 0
-        self.state = json.loads(self.state_path.read_text()) if self.state_path.exists() else {
+        self._seq = sum(1 for _ in self.events_path.open(encoding="utf-8")) if self.events_path.exists() else 0
+        self.state = json.loads(self.state_path.read_text(encoding="utf-8")) if self.state_path.exists() else {
             "status": "idle", "phase": "idle", "iteration": 0, "max_iterations": 0,
             "current": None, "leaderboard": [], "lessons": [], "iterations": [],
             "started_at": time.time(),
@@ -43,7 +49,7 @@ class Journal:
             ev = {"seq": self._seq, "ts": time.time(), "type": type_,
                   "iteration": iteration if iteration is not None else self.state.get("iteration"),
                   "data": data}
-            with self.events_path.open("a") as f:
+            with self.events_path.open("a", encoding="utf-8", newline="\n") as f:
                 f.write(json.dumps(ev, default=str) + "\n")
 
     # ---- state --------------------------------------------------------
@@ -65,16 +71,20 @@ class Journal:
     def save(self, n: int, name: str, data) -> None:
         p = self.iter_dir(n) / name
         if isinstance(data, str):
-            p.write_text(data)
+            p.write_text(data, encoding="utf-8")
         else:
             _atomic_write(p, data)
 
     # ---- control (written by the dashboard) ---------------------------
     def read_control(self) -> dict:
-        try:
-            return json.loads(self.control_path.read_text())
-        except Exception:
-            return {}
+        for attempt in range(5):
+            try:
+                return json.loads(self.control_path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (PermissionError, json.JSONDecodeError):
+                time.sleep(0.05)
+        return {}
 
     def write_control(self, **kw) -> dict:
         with _lock:

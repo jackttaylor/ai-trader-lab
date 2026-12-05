@@ -1,4 +1,5 @@
 anthropic>=2.17
+# Python 3.10+ required
 backtesting>=0.6.6
 quantstats>=0.0.86
 pandas>=2.2

@@ -40,21 +40,57 @@ Header controls pause, resume or stop the loop between steps.
 
 ## Quick start
 
-```bash
-python -m venv .venv && source .venv/bin/activate
+### Windows (Command Prompt)
+
+```bat
+cd C:\Users\<you>\Documents\Projects\ai-trader-lab
+py -m venv .venv
+.venv\Scripts\activate.bat
 pip install -r requirements.txt
 
+rem Credentials: either sign in with the Anthropic CLI ...
+ant auth login
+rem ... or set an API key for this window (use setx to make it permanent, then open a new window)
+set ANTHROPIC_API_KEY=sk-ant-...
+
+python -m trader run --mock --iterations 6
+python -m trader run --data SPY --start 2005-01-01 --iterations 20
+```
+
+### Windows (PowerShell)
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1      # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+$env:ANTHROPIC_API_KEY = "sk-ant-..."   # or: ant auth login
+python -m trader run --data SPY --start 2005-01-01 --iterations 20
+```
+
+### macOS / Linux
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 ant auth login            # or: export ANTHROPIC_API_KEY=...
+python -m trader run --data SPY --start 2005-01-01 --iterations 20
+```
+
+### Commands
+
+```bash
+# Offline demo, no API calls: cycles canned strategies to exercise the pipeline
+python -m trader run --mock --iterations 6
 
 # Real run on SPY daily data (downloaded via yfinance, cached in data_cache/)
 python -m trader run --data SPY --start 2005-01-01 --iterations 20
 
-# Offline demo, no API calls: cycles canned strategies to exercise the pipeline
-python -m trader run --mock --iterations 6
-
 # Re-open the dashboard for the latest (or any) session
 python -m trader watch [--session runs/20261205-223624]
 ```
+
+Python 3.10+ is required. On Windows the parameter optimiser runs on threads instead of
+processes (a backtesting.py limitation), so optimisation is a little slower there.
 
 The dashboard opens at http://127.0.0.1:8765.
 

@@ -154,7 +154,7 @@ def run(job: dict) -> dict:
 
 
 def main():
-    job = json.loads(Path(sys.argv[1]).read_text())
+    job = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     _limit_resources()
     out = Path(job["out_dir"])
     try:
@@ -162,7 +162,7 @@ def main():
     except Exception as e:
         tb = traceback.format_exc(limit=6)
         result = {"ok": False, "error": f"{type(e).__name__}: {e}", "traceback": tb[-3000:]}
-    (out / "result.json").write_text(json.dumps(result))
+    (out / "result.json").write_text(json.dumps(result), encoding="utf-8")
 
 
 if __name__ == "__main__":
