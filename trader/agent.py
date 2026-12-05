@@ -66,6 +66,8 @@ Write Python for backtesting.py. Define exactly `class AgentStrategy(Strategy):`
 - In `init(self)` wrap every indicator in `self.I(...)`, e.g. `self.ma = self.I(SMA, self.data.Close, self.fast)`.
 - In `next(self)` trade with `self.buy()`, `self.sell()`, `self.position.close()`, optional `sl=`/`tp=`/`size=`.
   `size` is a fraction of equity if 0<size<1, otherwise whole units. Check `self.position` / `self.position.is_long`.
+- Every `self.buy()` opens an ADDITIONAL trade even when already long (pyramiding). Guard entries with
+  `if not self.position:` unless you deliberately want to scale in, and then cap it.
 - Data: `self.data.Open/High/Low/Close/Volume` (numpy-like, `[-1]` is the current bar). `self.equity` is current equity.
 - Already in scope (do not import): Strategy, np, pd, math, crossover, cross, barssince, resample_apply,
   and indicators {', '.join(sorted(INDICATORS))}.

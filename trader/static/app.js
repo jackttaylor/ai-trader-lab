@@ -40,32 +40,64 @@ sync(priceChart, equityChart); sync(equityChart, priceChart);
 // hover readouts
 priceChart.subscribeCrosshairMove((p) => {
   const d = p.seriesData?.get(candles);
-  $("#price-legend").innerHTML = d ? `O ${fmt(d.open)} &nbsp;H ${fmt(d.high)} &nbsp;L ${fmt(d.low)} &nbsp;C ${fmt(d.close)}` : "";
+  const leg = $("#price-legend");
+  leg.innerHTML = d ? `O ${fmt(d.open)} &nbsp;H ${fmt(d.high)} &nbsp;L ${fmt(d.low)} &nbsp;C ${fmt(d.close)}` : esc(leg.dataset.note || "");
 });
 equityChart.subscribeCrosshairMove((p) => {
   const e = p.seriesData?.get(equity), b = p.seriesData?.get(buyHold);
   $("#equity-hover").textContent = e ? `Strategy ${fmt(e.value, 0)} · Buy & hold ${fmt(b?.value, 0)}` : "";
 });
 
+/* Trades that overlap in time (pyramiding / scaling in) are merged into one position
+   "episode": one entry arrow where the position opens (labelled ×n when several trades
+   were stacked) and one exit dot where it is flat again, coloured by the episode's total
+   P&L. Text is dropped when markers get dense so the chart stays readable. */
+function buildEpisodes(trades) {
+  const sorted = [...trades].sort((a, b) => a.entry_time - b.entry_time);
+  const eps = [];
+  for (const t of sorted) {
+    const long = t.size > 0, last = eps.at(-1);
+    if (last && last.long === long && t.entry_time <= last.exit) {
+      last.n++; last.exit = Math.max(last.exit, t.exit_time); last.pnl += t.pnl || 0;
+      last.cost += Math.abs(t.size * t.entry_price);
+    } else {
+      eps.push({ long, entry: t.entry_time, exit: t.exit_time, n: 1, pnl: t.pnl || 0, cost: Math.abs(t.size * t.entry_price) });
+    }
+  }
+  return eps;
+}
+
+function buildMarkers(trades) {
+  const eps = buildEpisodes(trades);
+  const dense = eps.length > 60;
+  const m = [];
+  for (const e of eps) {
+    m.push({ time: e.entry, position: e.long ? "belowBar" : "aboveBar", color: css("--series-1"),
+      shape: e.long ? "arrowUp" : "arrowDown", size: dense ? 0.6 : 1,
+      text: dense ? "" : (e.long ? "L" : "S") + (e.n > 1 ? `×${e.n}` : "") });
+    m.push({ time: e.exit, position: e.long ? "aboveBar" : "belowBar", color: e.pnl >= 0 ? css("--up") : css("--down"),
+      shape: "circle", size: dense ? 0.5 : 0.8,
+      text: dense ? "" : `${e.pnl >= 0 ? "+" : ""}${fmt((e.pnl / e.cost) * 100, 1)}%` });
+  }
+  return { markers: m.sort((a, b) => a.time - b.time), episodes: eps.length };
+}
+
 function drawCharts(result) {
   if (!result || !result.ok) {
-    candles.setData([]); equity.setData([]); buyHold.setData([]); tradeMarkers.setMarkers([]); splitMarker.setMarkers([]);
+    $("#price-legend").dataset.note = ""; candles.setData([]); equity.setData([]); buyHold.setData([]); tradeMarkers.setMarkers([]); splitMarker.setMarkers([]);
     return;
   }
   const c = result.chart;
   candles.setData(c.candles);
   equity.setData(c.equity);
   buyHold.setData(c.buy_hold);
-  const m = [];
-  for (const t of c.trades) {
-    const long = t.size > 0;
-    m.push({ time: t.entry_time, position: long ? "belowBar" : "aboveBar", color: css("--series-1"), shape: long ? "arrowUp" : "arrowDown", text: long ? "L" : "S" });
-    m.push({ time: t.exit_time, position: long ? "aboveBar" : "belowBar", color: t.pnl >= 0 ? css("--up") : css("--down"), shape: "circle", text: `${fmt(t.return_pct, 1)}%` });
-  }
-  m.sort((a, b) => a.time - b.time);
-  tradeMarkers.setMarkers(m);
+  const { markers, episodes } = buildMarkers(c.trades);
+  tradeMarkers.setMarkers(markers);
+  $("#price-legend").dataset.note = c.trades.length
+    ? `${c.trades.length} trades in ${episodes} positions${c.trades_truncated ? " (most recent shown)" : ""}` : "No trades";
   const firstEq = c.equity.find((p) => p.time >= result.split_time);
   splitMarker.setMarkers(firstEq ? [{ time: firstEq.time, position: "aboveBar", color: css("--warn"), shape: "arrowDown", text: "Out-of-sample →" }] : []);
+  $("#price-legend").textContent = $("#price-legend").dataset.note;
   priceChart.timeScale().fitContent(); equityChart.timeScale().fitContent();
 }
 

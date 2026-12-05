@@ -121,7 +121,10 @@ def run(job: dict) -> dict:
          "entry_price": _clean(r.EntryPrice), "exit_price": _clean(r.ExitPrice),
          "pnl": _clean(r.PnL), "return_pct": _clean(r.ReturnPct * 100)}
         for r in trades.itertuples() if r.EntryTime >= t0
-    ][-500:]
+    ]
+    MAX_TRADES = 5000
+    truncated = len(trade_list) > MAX_TRADES
+    trade_list = trade_list[-MAX_TRADES:]
 
     result = {
         "ok": True,
@@ -136,6 +139,7 @@ def run(job: dict) -> dict:
             "equity": [{"time": _ts(t), "value": _clean(v)} for t, v in eq.loc[t0:].items()],
             "buy_hold": [{"time": _ts(t), "value": _clean(v)} for t, v in bh.loc[t0:].items()],
             "trades": trade_list,
+            "trades_truncated": truncated,
         },
     }
 
