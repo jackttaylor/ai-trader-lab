@@ -1,0 +1,101 @@
+# AI Trader Lab
+
+An autonomous research loop where Claude invents trading strategies, backtests them,
+writes up the results, learns from them, and tries again. A live dashboard
+in an intel-console style lets you watch every step as it happens.
+
+![dashboard](docs/dashboard.png)
+
+## The loop
+
+```
+          ┌──────────────────────────────────────────────────────────┐
+          ▼                                                          │
+  1. PROPOSE   Claude reads the journal (leaderboard, lessons, recent │
+               experiments, your hints) and writes one hypothesis +   │
+               backtesting.py code + a small parameter grid           │
+  2. TEST      sandbox check → subprocess → optimise on in-sample     │
+               (first 70%) → freeze params → run on out-of-sample     │
+  3. REPORT    metrics + QuantStats tear sheet + chart data           │
+  4. LEARN     Claude reviews the evidence: verdict, report,          │
+               overfitting risk, lessons, next direction ─────────────┘
+```
+
+Everything is written to `runs/<session>/` (`state.json`, `events.jsonl`, one folder per
+iteration with `strategy.py`, `result.json`, `report.html`, `review.json`), so you can
+inspect it with or without the dashboard.
+
+## Dashboard
+
+| Panel | What you see |
+|---|---|
+| S-01 Active hypothesis | The idea being tested right now and its parameter grid |
+| S-02 Live reasoning feed | Claude's summarised thinking streamed token-by-token, plus every phase, result, error and lesson |
+| S-03 Operator uplink | Send guidance that's injected into the next proposal |
+| S-04 Target | Candles + trade markers (TradingView Lightweight Charts), equity vs buy & hold with the out-of-sample split, metrics, report, code, trades, QuantStats tear sheet |
+| S-05 Experiment log | Every iteration with verdict and out-of-sample stats; click to inspect |
+| S-06 Knowledge base | Lessons the agent has accumulated |
+
+Header controls pause, resume or stop the loop between steps.
+
+## Quick start
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+ant auth login            # or: export ANTHROPIC_API_KEY=...
+
+# Real run on SPY daily data (downloaded via yfinance, cached in data_cache/)
+python -m trader run --data SPY --start 2005-01-01 --iterations 20
+
+# Offline demo, no API calls: cycles canned strategies to exercise the pipeline
+python -m trader run --mock --iterations 6
+
+# Re-open the dashboard for the latest (or any) session
+python -m trader watch [--session runs/20261205-223624]
+```
+
+The dashboard opens at http://127.0.0.1:8765.
+
+Useful flags: `--model` (default `claude-opus-5-5`), `--effort low|medium|high|xhigh|max`
+(default `high`), `--data builtin:GOOG|builtin:EURUSD|builtin:BTCUSD|csv:path|TICKER`,
+`--interval 1h`, `--oos 0.3`, `--commission 0.001`, `--resume runs/<session>`.
+
+## How "good" is judged
+
+- Parameters are only ever fitted on the in-sample segment. The out-of-sample segment is never seen during optimisation.
+- The leaderboard ranks by **out-of-sample Sharpe**, and strategies with fewer than 8 OOS trades are left unranked.
+- Claude is told to compare against buy & hold and to flag a large IS/OOS gap as overfitting.
+- Running many iterations on the same OOS window is still a form of selection bias. Before trusting a winner, re-test it on a fresh period or another asset (see PLAN.md).
+
+## Safety notes
+
+- Strategy code is written by the model. It's checked against an import/name allowlist and run in a
+  separate process with a timeout and memory cap. This is a guard rail, **not** a hard security boundary,
+  so run the lab in a VM/container if that matters to you.
+- This is a research tool. Nothing here places live orders, and none of it is investment advice.
+
+## Layout
+
+```
+trader/
+  agent.py            Claude calls (structured outputs, streamed thinking) + MockAgent
+  loop.py             propose → test → report → learn loop, context building
+  backtest.py         sandbox check, subprocess launch, scoring
+  backtest_worker.py  backtesting.py runs + QuantStats report (runs isolated)
+  sandbox.py          static checks on generated code
+  indicators.py       SMA/EMA/RSI/ATR/BBANDS/MACD/… available to strategies
+  data.py             data loading + in/out-of-sample split
+  journal.py          on-disk state, event stream, dashboard controls
+  server.py           FastAPI: state, iterations, SSE events, controls, reports
+  static/             dashboard (vanilla JS + vendored lightweight-charts 5.3)
+tests/                pytest smoke tests (no API key needed)
+```
+
+## Credits
+
+[backtesting.py](https://github.com/kernc/backtesting.py) (AGPL-3.0),
+[QuantStats](https://github.com/ranaroussi/quantstats) (Apache-2.0),
+[TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache-2.0, attribution in the dashboard footer),
+[ABIDES](https://github.com/jpmorganchase/abides-jpmc-public) (planned, see PLAN.md).

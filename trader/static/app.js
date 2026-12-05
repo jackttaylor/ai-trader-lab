@@ -1,0 +1,242 @@
+/* AI Trader Lab dashboard: live view of the research loop. */
+const LC = LightweightCharts;
+const $ = (s) => document.querySelector(s);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (v, d = 2) => (v === null || v === undefined ? "–" : Number(v).toFixed(d));
+const signCls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+
+let state = null;
+let selected = null;      // iteration number shown in the centre
+let pinned = false;       // user clicked a row: stop auto-following the newest result
+
+/* ---------- charts ---------- */
+const chartOpts = () => ({
+  autoSize: true,
+  layout: { background: { color: css("--bg") }, textColor: css("--text-secondary"), fontSize: 10, fontFamily: css("--mono"), attributionLogo: false },
+  grid: { vertLines: { color: "#0f1215" }, horzLines: { color: "#0f1215" } },
+  rightPriceScale: { borderColor: css("--border") },
+  timeScale: { borderColor: css("--border") },
+  crosshair: { mode: LC.CrosshairMode.Normal },
+});
+const priceChart = LC.createChart($("#price-chart"), chartOpts());
+const candles = priceChart.addSeries(LC.CandlestickSeries, {
+  upColor: css("--up"), downColor: css("--down"), wickUpColor: css("--up"), wickDownColor: css("--down"), borderVisible: false,
+});
+const tradeMarkers = LC.createSeriesMarkers(candles, []);
+const equityChart = LC.createChart($("#equity-chart"), chartOpts());
+const moneyFmt = { type: "price", precision: 0, minMove: 1 };
+const equity = equityChart.addSeries(LC.LineSeries, { color: css("--series-1"), lineWidth: 2, priceLineVisible: false, priceFormat: moneyFmt });
+const buyHold = equityChart.addSeries(LC.LineSeries, { color: css("--benchmark"), lineWidth: 2, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, priceFormat: moneyFmt });
+const splitMarker = LC.createSeriesMarkers(equity, []);
+
+// keep the two charts' time axes in sync
+let syncing = false;
+const sync = (src, dst) => src.timeScale().subscribeVisibleLogicalRangeChange((r) => {
+  if (syncing || !r) return; syncing = true; dst.timeScale().setVisibleLogicalRange(r); syncing = false;
+});
+sync(priceChart, equityChart); sync(equityChart, priceChart);
+
+// hover readouts
+priceChart.subscribeCrosshairMove((p) => {
+  const d = p.seriesData?.get(candles);
+  $("#price-legend").innerHTML = d ? `O ${fmt(d.open)} &nbsp;H ${fmt(d.high)} &nbsp;L ${fmt(d.low)} &nbsp;C ${fmt(d.close)}` : "";
+});
+equityChart.subscribeCrosshairMove((p) => {
+  const e = p.seriesData?.get(equity), b = p.seriesData?.get(buyHold);
+  $("#equity-hover").textContent = e ? `Strategy ${fmt(e.value, 0)} · Buy & hold ${fmt(b?.value, 0)}` : "";
+});
+
+function drawCharts(result) {
+  if (!result || !result.ok) {
+    candles.setData([]); equity.setData([]); buyHold.setData([]); tradeMarkers.setMarkers([]); splitMarker.setMarkers([]);
+    return;
+  }
+  const c = result.chart;
+  candles.setData(c.candles);
+  equity.setData(c.equity);
+  buyHold.setData(c.buy_hold);
+  const m = [];
+  for (const t of c.trades) {
+    const long = t.size > 0;
+    m.push({ time: t.entry_time, position: long ? "belowBar" : "aboveBar", color: css("--series-1"), shape: long ? "arrowUp" : "arrowDown", text: long ? "L" : "S" });
+    m.push({ time: t.exit_time, position: long ? "aboveBar" : "belowBar", color: t.pnl >= 0 ? css("--up") : css("--down"), shape: "circle", text: `${fmt(t.return_pct, 1)}%` });
+  }
+  m.sort((a, b) => a.time - b.time);
+  tradeMarkers.setMarkers(m);
+  const firstEq = c.equity.find((p) => p.time >= result.split_time);
+  splitMarker.setMarkers(firstEq ? [{ time: firstEq.time, position: "aboveBar", color: css("--warn"), shape: "arrowDown", text: "Out-of-sample →" }] : []);
+  priceChart.timeScale().fitContent(); equityChart.timeScale().fitContent();
+}
+
+/* ---------- state / header ---------- */
+async function loadState() {
+  state = await (await fetch("/api/state")).json();
+  const pill = $("#status-pill");
+  pill.textContent = state.status || "waiting";
+  pill.className = "pill " + (state.status || "");
+  $("#phase").textContent = state.status === "running" ? `${state.phase}${state.phase_detail ? " · " + state.phase_detail : ""}` : "";
+  $("#kpi-iter").textContent = state.iteration ? `${state.iteration} / ${state.max_iterations}` : "–";
+  $("#kpi-best").textContent = state.leaderboard?.length ? fmt(state.leaderboard[0].score) : "–";
+  $("#kpi-model").textContent = state.model || "–";
+  $("#dataset").textContent = state.dataset || "";
+  $("#cur-tag").textContent = state.current ? `ITER ${state.current.n} · ${String(state.phase).toUpperCase()}` : "STANDBY";
+  $("#hist-count").textContent = `${(state.iterations || []).length} RUNS`;
+  $("#sys-line").textContent = state.status === "running" ? "AGENT ONLINE · ALL SYSTEMS OPERATIONAL" : `AGENT ${String(state.status || "offline").toUpperCase()}`;
+  renderCurrent(); renderHistory(); renderLessons();
+  const last = state.iterations?.at(-1);
+  if (!pinned && last && last.n !== selected) selectIteration(last.n);
+}
+
+function renderCurrent() {
+  const c = state.current;
+  $("#current").innerHTML = c
+    ? `<div class="name">#${c.n} ${esc(c.name)}</div><p class="hyp">${esc(c.hypothesis)}</p>
+       <p class="muted">${esc(c.rationale)}</p>
+       <div class="grid">${(c.param_grid || []).map((p) => `${esc(p.name)} ∈ [${p.values.join(", ")}]`).join("<br>")}</div>`
+    : `<p class="muted">${state.status === "running" ? "Designing the next hypothesis…" : "Idle."}</p>`;
+}
+
+function renderHistory() {
+  const best = state.leaderboard?.[0]?.n;
+  $("#history tbody").innerHTML = [...(state.iterations || [])].reverse().map((it) => {
+    const o = it.out_of_sample || {};
+    return `<tr data-n="${it.n}" class="${it.n === selected ? "selected" : ""} ${it.n === best ? "best" : ""}">
+      <td>${it.n}</td><td>${esc(it.name)}</td>
+      <td><span class="verdict ${esc(it.verdict)}">${esc(it.verdict || "")}</span></td>
+      <td class="num">${fmt(it.score)}</td>
+      <td class="num ${signCls(o.return_pct)}">${fmt(o.return_pct, 1)}</td>
+      <td class="num">${fmt(o.max_dd_pct, 1)}</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="muted">No results yet.</td></tr>`;
+  document.querySelectorAll("#history tbody tr[data-n]").forEach((tr) =>
+    tr.addEventListener("click", () => { pinned = tr.dataset.n != state.iterations.at(-1).n; selectIteration(+tr.dataset.n); }));
+}
+
+function renderLessons() {
+  $("#lessons").innerHTML = (state.lessons || []).map((l) => `<li>${esc(l)}</li>`).join("") || `<li class="muted">None yet.</li>`;
+}
+
+/* ---------- selected iteration ---------- */
+async function selectIteration(n) {
+  selected = n;
+  document.querySelectorAll("#history tbody tr").forEach((tr) => tr.classList.toggle("selected", +tr.dataset.n === n));
+  const r = await fetch(`/api/iterations/${n}`);
+  if (!r.ok) return;
+  const it = await r.json();
+  const p = it.proposal || {}, res = it.result || {}, rev = it.review || {};
+  $("#sel-title").textContent = `#${String(n).padStart(3, "0")} // ${(p.strategy_name || "").toUpperCase()}`;
+  $("#sel-verdict").innerHTML = rev.verdict ? `<span class="verdict ${esc(rev.verdict)}">${esc(rev.verdict)}</span>` : "";
+  $("#code").textContent = p.code || "";
+  const qs = $("#qs-link");
+  qs.classList.toggle("hidden", !it.has_report); qs.href = `/reports/${n}`;
+  drawCharts(res);
+  renderMetrics(res);
+  renderReview(p, rev, res);
+  renderTrades(res);
+}
+
+function renderMetrics(res) {
+  if (!res.ok) { $("#tab-metrics").innerHTML = `<p class="neg">${esc(res.error || "No result")}</p>`; return; }
+  const rows = [["Return %", "return_pct", 1], ["Buy & hold %", "buy_hold_pct", 1], ["CAGR %", "cagr_pct", 1], ["Sharpe", "sharpe", 2],
+    ["Sortino", "sortino", 2], ["Calmar", "calmar", 2], ["Max drawdown %", "max_dd_pct", 1], ["Trades", "trades", 0],
+    ["Win rate %", "win_rate_pct", 1], ["Profit factor", "profit_factor", 2], ["Exposure %", "exposure_pct", 1], ["SQN", "sqn", 2]];
+  const seg = [res.in_sample, res.out_of_sample, res.full];
+  $("#tab-metrics").innerHTML = `<p class="muted">Best in-sample params: <code>${esc(JSON.stringify(res.best_params))}</code></p>
+    <table><thead><tr><th>Metric</th><th class="num">In-sample</th><th class="num">Out-of-sample</th><th class="num">Full period</th></tr></thead>
+    <tbody>${rows.map(([label, k, d]) => `<tr><td>${label}</td>${seg.map((s) => `<td class="num">${fmt(s?.[k], d)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function renderReview(p, rev, res) {
+  $("#tab-review").innerHTML = `<div class="review">
+    <h3>Hypothesis</h3><p>${esc(p.hypothesis)}</p>
+    <h3>Rationale</h3><p>${esc(p.rationale)}</p>
+    ${rev.summary ? `<h3>Report</h3><p>${esc(rev.summary)}</p>
+    <h3>What worked</h3><p>${esc(rev.what_worked)}</p>
+    <h3>What failed</h3><p>${esc(rev.what_failed)}</p>
+    <h3>Overfitting risk</h3><p>${esc(rev.overfitting_risk)}</p>
+    <h3>Next direction</h3><p>${esc(rev.next_direction)}</p>` : `<p class="muted">Review pending…</p>`}
+    ${res.report_error ? `<p class="muted">QuantStats report failed: ${esc(res.report_error)}</p>` : ""}</div>`;
+}
+
+function renderTrades(res) {
+  const t = res.chart?.trades || [];
+  const d = (s) => new Date(s * 1000).toISOString().slice(0, 10);
+  $("#tab-trades").innerHTML = t.length ? `<table><thead><tr><th>Entry</th><th>Exit</th><th class="num">Size</th><th class="num">Entry px</th><th class="num">Exit px</th><th class="num">Return %</th></tr></thead><tbody>
+    ${[...t].reverse().map((x) => `<tr><td>${d(x.entry_time)}</td><td>${d(x.exit_time)}</td><td class="num">${x.size}</td><td class="num">${fmt(x.entry_price)}</td><td class="num">${fmt(x.exit_price)}</td><td class="num ${signCls(x.return_pct)}">${fmt(x.return_pct, 2)}</td></tr>`).join("")}</tbody></table>`
+    : `<p class="muted">No trades.</p>`;
+}
+
+/* ---------- live event feed ---------- */
+const feed = $("#feed");
+let lastThinking = null;
+const MAX_FEED = 800;
+
+function addEntry(cls, html) {
+  const div = document.createElement("div");
+  div.className = "ev " + cls; div.innerHTML = html;
+  feed.appendChild(div);
+  while (feed.childElementCount > MAX_FEED) feed.firstChild.remove();
+  return div;
+}
+
+function onEvent(ev) {
+  const d = ev.data;
+  const time = new Date(ev.ts * 1000).toISOString().slice(11, 19) + "Z";
+  const meta = `<div class="meta">${time} · ITER ${ev.iteration ?? "–"}</div>`;
+  if (ev.type === "thinking") {
+    if (!lastThinking) lastThinking = addEntry("thinking", meta + "<span></span>");
+    lastThinking.querySelector("span").textContent += d;
+  } else {
+    lastThinking = null;
+    switch (ev.type) {
+      case "phase": addEntry("phase", `${esc(d.phase)} · ${esc(d.detail)}`); break;
+      case "hypothesis": addEntry("hypothesis", `${meta}<b>Proposed: ${esc(d.strategy_name)}</b><br>${esc(d.hypothesis)}`); break;
+      case "result": addEntry("result", d.ok
+        ? `${meta}<b>Backtest done</b> in ${d.seconds}s · OOS Sharpe ${fmt(d.out_of_sample?.sharpe)} · OOS return ${fmt(d.out_of_sample?.return_pct, 1)}% vs B&amp;H ${fmt(d.out_of_sample?.buy_hold_pct, 1)}% · ${d.out_of_sample?.trades} trades`
+        : `${meta}<b>Backtest failed</b>: ${esc(d.error)}`); break;
+      case "review": addEntry("review", `${meta}<span class="verdict ${esc(d.verdict)}">${esc(d.verdict)}</span> ${esc(d.summary)}`); break;
+      case "lesson": addEntry("lesson", `${meta}Lesson: ${esc(d)}`); break;
+      case "error": addEntry("error", `${meta}${esc(typeof d === "string" ? d : d.message)}`); break;
+      case "hint": addEntry("hint", `${meta}Applying your guidance: ${esc(d)}`); break;
+      case "hint_queued": addEntry("hint_queued", `${meta}Guidance queued for next iteration: ${esc(d)}`); break;
+      case "control": addEntry("control", `${meta}${esc(d)}`); break;
+      case "session": addEntry("phase", `session started · ${esc(d.model)}`); break;
+      case "session_end": addEntry("phase", "session finished"); break;
+    }
+  }
+  if ($("#follow").checked) feed.scrollTop = feed.scrollHeight;
+  if (["phase", "result", "review", "control", "session_end", "hypothesis"].includes(ev.type)) scheduleState();
+}
+
+let stateTimer = null;
+function scheduleState() { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 250); }
+
+function connect() {
+  let since = 0;
+  const open = () => {
+    const es = new EventSource(`/api/events?since=${since}`);
+    es.onmessage = (m) => { const ev = JSON.parse(m.data); since = ev.seq; onEvent(ev); };
+    es.onerror = () => { es.close(); $("#status-pill").textContent = "reconnecting"; setTimeout(open, 2000); };
+  };
+  open();
+}
+
+/* ---------- controls ---------- */
+const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+$("#btn-pause").onclick = () => post("/api/control", { action: "pause" }).then(scheduleState);
+$("#btn-resume").onclick = () => post("/api/control", { action: "resume" }).then(scheduleState);
+$("#btn-stop").onclick = () => post("/api/control", { action: "stop" }).then(scheduleState);
+$("#hint-form").onsubmit = (e) => {
+  e.preventDefault();
+  const text = $("#hint").value.trim();
+  if (text) post("/api/hint", { text }).then(() => ($("#hint").value = ""));
+};
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button, .tab").forEach((x) => x.classList.remove("active"));
+  b.classList.add("active"); $(`#tab-${b.dataset.tab}`).classList.add("active");
+}));
+
+const tick = () => ($("#clock").textContent = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC");
+tick(); setInterval(tick, 1000);
+loadState().then(connect);
+setInterval(loadState, 10000);

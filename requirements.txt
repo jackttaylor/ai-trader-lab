@@ -1,0 +1,9 @@
+anthropic>=2.17
+backtesting>=0.6.6
+quantstats>=0.0.86
+pandas>=2.2
+numpy>=1.26
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.7
+yfinance>=0.2.50   # optional: only needed to download tickers

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader Lab // Strategy Intel Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◉</span> AI TRADER LAB <span class="dim">// STRATEGY INTEL CONSOLE</span></div>
+  <div class="status">
+    <span id="status-pill" class="pill">connecting</span>
+    <span id="phase"></span>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span class="label">ITERATION</span><span id="kpi-iter" class="value">–</span></div>
+    <div class="kpi"><span class="label">BEST OOS SHARPE</span><span id="kpi-best" class="value">–</span></div>
+    <div class="kpi"><span class="label">MODEL</span><span id="kpi-model" class="value small">–</span></div>
+  </div>
+  <div class="controls">
+    <button id="btn-pause">❚❚ PAUSE</button>
+    <button id="btn-resume">▶ RESUME</button>
+    <button id="btn-stop" class="danger">■ STOP</button>
+  </div>
+</header>
+<div class="dataset"><span class="dim">DATASET //</span> <span id="dataset">—</span></div>
+
+<main>
+  <section class="col left">
+    <div class="card" id="current-card">
+      <h2><span>[S-01] Active hypothesis</span><span class="tag" id="cur-tag">STANDBY</span></h2>
+      <div id="current"><p class="muted">Waiting for the agent…</p></div>
+    </div>
+    <div class="card feed-card">
+      <h2><span>[S-02] Live reasoning feed</span><label class="follow"><input type="checkbox" id="follow" checked> AUTO-SCROLL</label></h2>
+      <div id="feed" aria-live="polite"></div>
+    </div>
+    <div class="card">
+      <h2><span>[S-03] Operator uplink</span></h2>
+      <form id="hint-form">
+        <textarea id="hint" rows="2" placeholder="&gt; e.g. try volatility-targeted position sizing next_"></textarea>
+        <button type="submit">&gt; TRANSMIT TO NEXT ITERATION</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="col center">
+    <div class="card">
+      <div class="iter-head">
+        <h2><span>[S-04] Target</span> <span id="sel-title">NO ITERATION SELECTED</span></h2>
+        <span id="sel-verdict"></span>
+      </div>
+      <div class="legend" id="price-legend"></div>
+      <div id="price-chart" class="chart"></div>
+      <div class="legend" id="equity-legend">
+        <span><i class="swatch strat"></i>STRATEGY EQUITY</span>
+        <span><i class="swatch bh"></i>BUY &amp; HOLD</span>
+        <span id="equity-hover" class="muted"></span>
+      </div>
+      <div id="equity-chart" class="chart small"></div>
+    </div>
+    <div class="card">
+      <div class="tabs">
+        <button data-tab="metrics" class="active">METRICS</button>
+        <button data-tab="review">REPORT</button>
+        <button data-tab="code">CODE</button>
+        <button data-tab="trades">TRADES</button>
+        <a id="qs-link" target="_blank" rel="noopener" class="tab-link hidden">QUANTSTATS TEAR SHEET ↗</a>
+      </div>
+      <div id="tab-metrics" class="tab active"></div>
+      <div id="tab-review" class="tab"></div>
+      <div id="tab-code" class="tab"><pre id="code"></pre></div>
+      <div id="tab-trades" class="tab"></div>
+    </div>
+  </section>
+
+  <section class="col right">
+    <div class="card">
+      <h2><span>[S-05] Experiment log</span><span class="tag" id="hist-count">0 RUNS</span></h2>
+      <table id="history"><thead><tr><th>#</th><th>Strategy</th><th>Verdict</th><th class="num">OOS Sharpe</th><th class="num">OOS ret %</th><th class="num">Max DD %</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="card">
+      <h2><span>[S-06] Knowledge base</span></h2>
+      <ol id="lessons"></ol>
+    </div>
+  </section>
+</main>
+<footer><span class="ok-dot">●</span> <span id="sys-line">ALL SYSTEMS OPERATIONAL</span> <span class="dim">·</span> <span id="clock"></span> <span class="dim">·</span> Charts by <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a>. Research tool only; not investment advice.</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
