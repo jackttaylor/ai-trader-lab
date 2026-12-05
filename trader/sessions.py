@@ -160,3 +160,35 @@ class Runner:
         self.thread = threading.Thread(target=target, daemon=True, name=f"loop-{path.name}")
         self.thread.start()
         return path.name
+
+
+def all_results(root: Path) -> list[dict]:
+    """Every iteration of every session, oldest session first (for leaderboards and progress charts)."""
+    rows = []
+    for sess in sorted(list_sessions(root), key=lambda x: x["id"]):
+        st = _read_state(root / sess["id"])
+        for it in st.get("iterations") or []:
+            o = it.get("out_of_sample") or {}
+            rows.append({"session": sess["id"], "data": sess["data"], "n": it.get("n"), "name": it.get("name"),
+                         "score": it.get("score"), "sharpe": o.get("sharpe"), "return_pct": o.get("return_pct"),
+                         "buy_hold_pct": o.get("buy_hold_pct"), "max_dd_pct": o.get("max_dd_pct"),
+                         "trades": o.get("trades"), "verdict": it.get("verdict")})
+    return rows
+
+
+def oos_equity(root: Path, sid: str, n: int) -> dict | None:
+    """Out-of-sample equity and buy & hold for one iteration, both indexed to 100 at the split."""
+    p = session_path(root, sid) / f"iter_{n:04d}" / "result.json"
+    if not p.exists():
+        return None
+    r = json.loads(p.read_text(encoding="utf-8"))
+    if not r.get("ok"):
+        return None
+    split = r["split_time"]
+    def index(series):
+        seg = [pt for pt in series if pt["time"] >= split and pt["value"] is not None]
+        if not seg:
+            return []
+        base = seg[0]["value"]
+        return [{"time": pt["time"], "value": round(pt["value"] / base * 100, 2)} for pt in seg]
+    return {"equity": index(r["chart"]["equity"]), "buy_hold": index(r["chart"]["buy_hold"])}

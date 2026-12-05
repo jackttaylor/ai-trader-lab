@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from .agent import PRICES
 from .journal import Journal, latest_session
-from .sessions import Runner, SessionSpec, list_sessions, session_path
+from .sessions import Runner, SessionSpec, all_results, list_sessions, oos_equity, session_path
 
 STATIC = Path(__file__).parent / "static"
 
@@ -88,6 +88,19 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
         return {"sessions": list_sessions(runs_root), "running": runner.session if runner.busy else None,
                 "last_error": runner.error,
                 "models": {m: {"input": p[0], "output": p[1]} for m, p in PRICES.items()}}
+
+    @app.get("/api/overview")
+    def overview(top: int = 10, curves: int = 3):
+        rows = all_results(runs_root)
+        ranked = sorted([r for r in rows if r["score"] is not None], key=lambda r: r["score"], reverse=True)[:top]
+        eq = []
+        for r in ranked[:curves]:
+            e = oos_equity(runs_root, r["session"], r["n"])
+            if e:
+                eq.append({**r, **e})
+        progress = [{"i": i + 1, "session": r["session"], "n": r["n"], "name": r["name"], "data": r["data"],
+                     "sharpe": r["sharpe"], "ranked": r["score"] is not None} for i, r in enumerate(rows)]
+        return {"top": ranked, "curves": eq, "progress": progress}
 
     @app.post("/api/start")
     def start(body: StartIn):

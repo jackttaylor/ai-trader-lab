@@ -18,7 +18,7 @@ const chartOpts = () => ({
   layout: { background: { color: css("--bg") }, textColor: css("--text-secondary"), fontSize: 10, fontFamily: css("--mono"), attributionLogo: false },
   grid: { vertLines: { color: "#0f1215" }, horzLines: { color: "#0f1215" } },
   rightPriceScale: { borderColor: css("--border") },
-  timeScale: { borderColor: css("--border") },
+  timeScale: { borderColor: css("--border"), minBarSpacing: 0.01 },
   crosshair: { mode: LC.CrosshairMode.Normal },
 });
 const priceChart = LC.createChart($("#price-chart"), chartOpts());

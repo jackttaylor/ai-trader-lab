@@ -7,6 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/landing.css">
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
 <header>
@@ -39,7 +40,7 @@
           <datalist id="tickers">
             <option value="SPY"><option value="QQQ"><option value="IWM"><option value="AAPL"><option value="MSFT">
             <option value="NVDA"><option value="GLD"><option value="BTC-USD"><option value="ETH-USD"><option value="EURUSD=X">
-            <option value="builtin:GOOG"><option value="builtin:EURUSD"><option value="builtin:BTCUSD">
+            <option value="builtin:GOOG"><option value="builtin:EURUSD">
           </datalist>
           <small>Yahoo Finance ticker, builtin:GOOG (offline sample) or csv:C:\path\file.csv</small>
         </label>
@@ -91,8 +92,28 @@
   </form>
 
   <section class="col">
+    <div class="viz-row">
+      <div class="card">
+        <h2><span>[L-05] Top strategies // out-of-sample</span><span class="tag">ALL SESSIONS</span></h2>
+        <table id="top">
+          <thead><tr><th>#</th><th>Strategy</th><th>Data</th><th class="num">Sharpe</th><th class="num">Return %</th><th class="num">B&amp;H %</th><th class="num">Max DD %</th><th class="num">Trades</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2><span>[L-06] Top 3 equity // out-of-sample, indexed to 100</span></h2>
+        <div class="legend" id="eq-legend"></div>
+        <div id="eq-chart" class="chart small"></div>
+        <div class="legend"><span class="muted">X-AXIS: BARS SINCE OUT-OF-SAMPLE START (strategies may be on different markets)</span></div>
+      </div>
+    </div>
     <div class="card">
-      <h2><span>[L-05] Session archive</span><span class="tag" id="sel-count">0 SELECTED</span></h2>
+      <h2><span>[L-07] Learning curve // OOS Sharpe per iteration</span><span class="tag" id="lc-tag"></span></h2>
+      <div class="legend"><span><i class="dot-swatch"></i>RANKED RUN</span><span><i class="dot-swatch hollow"></i>UNRANKED (&lt; 8 TRADES)</span><span><i class="swatch best"></i>BEST SO FAR</span><span id="lc-hover" class="muted"></span></div>
+      <svg id="lc" class="lc" role="img" aria-label="Out-of-sample Sharpe per iteration across all sessions"></svg>
+    </div>
+    <div class="card">
+      <h2><span>[L-08] Session archive</span><span class="tag" id="sel-count">0 SELECTED</span></h2>
       <table id="sessions">
         <thead><tr><th></th><th>Session</th><th>Data</th><th>Model</th><th class="num">Runs</th><th class="num">Best OOS Sharpe</th><th class="num">Spend $</th><th>Status</th><th></th></tr></thead>
         <tbody></tbody>

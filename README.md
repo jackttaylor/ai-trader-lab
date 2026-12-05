@@ -108,7 +108,7 @@ thinking + the strategy code), so the defaults keep both small:
 - `--max-cost 2` stops the session once it has spent $2. The header shows live spend; the run log and history show cost per run.
 - `--max-tokens 12000` caps output per call. The system prompt is cached, and past runs are sent as a short numeric table.
 
-Useful flags: `--data builtin:GOOG|builtin:EURUSD|builtin:BTCUSD|csv:path|TICKER`,
+Useful flags: `--data builtin:GOOG|builtin:EURUSD|csv:path|TICKER`,
 `--interval 1h`, `--oos 0.3`, `--commission 0.001`, `--resume runs/<session>`.
 
 ## How "good" is judged

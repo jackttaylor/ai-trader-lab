@@ -116,3 +116,123 @@ form.addEventListener("submit", async (e) => {
 const tick = () => ($("#clock").textContent = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC");
 tick(); setInterval(tick, 1000);
 modeHint(); refresh(); setInterval(refresh, 5000);
+
+/* ---------- overview visuals ---------- */
+const SERIES = ["#338ced", "#e76624", "#00a888"]; // validated categorical slots 1-3 (dark)
+const LC = window.LightweightCharts;
+const cssv = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let eqChart = null, eqSeries = [];
+
+function ensureEqChart() {
+  if (eqChart) return;
+  eqChart = LC.createChart($("#eq-chart"), {
+    autoSize: true,
+    layout: { background: { color: cssv("--bg") }, textColor: cssv("--text-secondary"), fontSize: 10, fontFamily: cssv("--mono"), attributionLogo: false },
+    grid: { vertLines: { color: "#0f1215" }, horzLines: { color: "#0f1215" } },
+    rightPriceScale: { borderColor: cssv("--border") },
+    // strategies can come from different markets and years, so the x-axis is "bars since out-of-sample start"
+    timeScale: { borderColor: cssv("--border"), minBarSpacing: 0.01, tickMarkFormatter: (t) => `+${Math.round(t / 86400)}` },
+    localization: { timeFormatter: (t) => `bar +${Math.round(t / 86400)}` },
+  });
+  eqChart.subscribeCrosshairMove((p) => {
+    const vals = eqSeries.map((s, i) => { const d = p.seriesData?.get(s.series); return d ? `${s.label} ${d.value.toFixed(1)}` : null; }).filter(Boolean);
+    $("#eq-legend").dataset.hover = vals.join(" · ");
+    renderEqLegend();
+  });
+}
+
+function renderEqLegend() {
+  const hover = $("#eq-legend").dataset.hover;
+  $("#eq-legend").innerHTML = eqSeries.map((s) => `<span><i class="swatch ${s.cls}"></i>${esc(s.label)}</span>`).join("")
+    + (hover ? `<span class="muted">${esc(hover)}</span>` : "");
+}
+
+const byBar = (pts) => pts.map((p, k) => ({ time: (k + 1) * 86400, value: p.value }));
+
+function renderCurves(curves) {
+  ensureEqChart();
+  eqSeries.forEach((s) => eqChart.removeSeries(s.series));
+  eqSeries = [];
+  if (!curves.length) { $("#eq-legend").innerHTML = `<span class="muted">No ranked strategies yet.</span>`; return; }
+  curves.forEach((c, i) => {
+    const series = eqChart.addSeries(LC.LineSeries, { color: SERIES[i], lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
+    series.setData(byBar(c.equity));
+    eqSeries.push({ series, label: `#${i + 1} ${c.name}`, cls: `s${i + 1}` });
+  });
+  // buy & hold of the leader for reference (neutral, dashed)
+  const bh = eqChart.addSeries(LC.LineSeries, { color: cssv("--benchmark"), lineWidth: 2, lineStyle: LC.LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false });
+  bh.setData(byBar(curves[0].buy_hold));
+  eqSeries.push({ series: bh, label: `B&H ${curves[0].data}`, cls: "bh" });
+  requestAnimationFrame(() => eqChart.timeScale().fitContent());
+  renderEqLegend();
+}
+
+function renderTop(top) {
+  $("#top tbody").innerHTML = top.map((r, i) => `
+    <tr data-s="${esc(r.session)}" data-n="${r.n}">
+      <td class="rank">${i < 3 ? `<i class="swatch s${i + 1}"></i>` : ""}${i + 1}</td>
+      <td>${esc(r.name)}${r.verdict === "promising" ? ' <span class="pos">▲</span>' : ""}</td>
+      <td class="muted">${esc(r.data)}</td>
+      <td class="num"><b>${fmt(r.sharpe)}</b></td>
+      <td class="num ${r.return_pct > r.buy_hold_pct ? "pos" : ""}">${fmt(r.return_pct, 1)}</td>
+      <td class="num muted">${fmt(r.buy_hold_pct, 1)}</td>
+      <td class="num">${fmt(r.max_dd_pct, 1)}</td>
+      <td class="num">${r.trades ?? "–"}</td>
+    </tr>`).join("") || `<tr><td colspan="8" class="muted">No ranked strategies yet. A run needs 8+ out-of-sample trades to rank.</td></tr>`;
+  document.querySelectorAll("#top tbody tr[data-s]").forEach((tr) =>
+    tr.addEventListener("click", () => (location.href = `/dashboard?session=${encodeURIComponent(tr.dataset.s)}`)));
+}
+
+function renderLearning(points) {
+  const svg = $("#lc"), W = svg.clientWidth || 800, H = svg.clientHeight || 190;
+  const pad = { l: 40, r: 10, t: 10, b: 22 };
+  const vals = points.map((p) => p.sharpe).filter((v) => v != null);
+  $("#lc-tag").textContent = `${points.length} ITERATIONS`;
+  if (!vals.length) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">No results yet</text>`; return; }
+  const lo = Math.min(0, ...vals), hi = Math.max(0.5, ...vals);
+  const x = (i) => pad.l + ((i - 1) / Math.max(1, points.length - 1)) * (W - pad.l - pad.r);
+  const y = (v) => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
+  let out = "";
+  const ticks = 4;
+  for (let k = 0; k <= ticks; k++) {
+    const v = lo + ((hi - lo) * k) / ticks;
+    out += `<line class="grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 3}" text-anchor="end">${v.toFixed(1)}</text>`;
+  }
+  out += `<line class="zero" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/>`;
+  // session boundaries
+  points.forEach((p, i) => { if (i > 0 && p.session !== points[i - 1].session) out += `<line class="sess" x1="${x(p.i) - 0.5}" x2="${x(p.i) - 0.5}" y1="${pad.t}" y2="${H - pad.b}"/>`; });
+  // best-so-far step line (ranked runs only)
+  let best = null, path = "";
+  points.forEach((p) => {
+    if (p.ranked && p.sharpe != null && (best === null || p.sharpe > best)) {
+      path += best === null ? `M${x(p.i)},${y(p.sharpe)}` : `H${x(p.i)}V${y(p.sharpe)}`;
+      best = p.sharpe;
+    }
+  });
+  if (path) out += `<path class="best" d="${path}H${x(points.length)}"/>`;
+  points.forEach((p) => {
+    if (p.sharpe == null) return;
+    const hot = p.ranked && p.sharpe === best;
+    out += `<circle class="pt ${p.ranked ? "" : "unranked"} ${hot ? "hot" : ""}" cx="${x(p.i)}" cy="${y(p.sharpe)}" r="4"/>`;
+    out += `<circle class="hit" cx="${x(p.i)}" cy="${y(p.sharpe)}" r="9" data-i="${p.i - 1}"/>`;
+  });
+  out += `<text x="${pad.l}" y="${H - 6}">1</text><text x="${W - pad.r}" y="${H - 6}" text-anchor="end">${points.length}</text>`;
+  svg.innerHTML = out;
+  svg.querySelectorAll(".hit").forEach((c) => {
+    const p = points[+c.dataset.i];
+    c.addEventListener("mouseenter", () => ($("#lc-hover").textContent = `#${p.i} ${p.name} [${p.data}] Sharpe ${fmt(p.sharpe)}${p.ranked ? "" : " (unranked)"}`));
+    c.addEventListener("mouseleave", () => ($("#lc-hover").textContent = ""));
+    c.addEventListener("click", () => (location.href = `/dashboard?session=${encodeURIComponent(p.session)}`));
+  });
+}
+
+let lastOverview = "";
+async function refreshOverview() {
+  const o = await (await fetch("/api/overview")).json();
+  const key = JSON.stringify(o);
+  if (key === lastOverview) return;
+  lastOverview = key;
+  renderTop(o.top); renderCurves(o.curves); renderLearning(o.progress);
+}
+refreshOverview(); setInterval(refreshOverview, 10000);
+window.addEventListener("resize", () => { lastOverview = ""; refreshOverview(); });
