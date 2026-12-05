@@ -2,7 +2,7 @@
 
 An autonomous research loop where Claude invents trading strategies, backtests them,
 writes up the results, learns from them, and tries again. A live dashboard
-in an intel-console style lets you watch every step as it happens.
+(iOS graphite + OSINT console style) lets you watch every step as it happens. Other looks: add `?theme=glass`, `?theme=field` or `?theme=osint` to the URL.
 
 ![dashboard](docs/dashboard.png)
 
