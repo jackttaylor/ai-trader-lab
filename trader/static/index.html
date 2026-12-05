@@ -18,6 +18,7 @@
   <div class="kpis">
     <div class="kpi"><span class="label">ITERATION</span><span id="kpi-iter" class="value">–</span></div>
     <div class="kpi"><span class="label">BEST OOS SHARPE</span><span id="kpi-best" class="value">–</span></div>
+    <div class="kpi"><span class="label">API SPEND</span><span id="kpi-cost" class="value">–</span></div>
     <div class="kpi"><span class="label">MODEL</span><span id="kpi-model" class="value small">–</span></div>
   </div>
   <div class="controls">
@@ -31,11 +32,12 @@
 <main>
   <section class="col left">
     <div class="card" id="current-card">
-      <h2><span>[S-01] Active hypothesis</span><span class="tag" id="cur-tag">STANDBY</span></h2>
+      <h2><span>[S-01] Now</span><span class="tag" id="cur-tag">STANDBY</span></h2>
       <div id="current"><p class="muted">Waiting for the agent…</p></div>
     </div>
     <div class="card feed-card">
-      <h2><span>[S-02] Live reasoning feed</span><label class="follow"><input type="checkbox" id="follow" checked> AUTO-SCROLL</label></h2>
+      <h2><span>[S-02] Run log</span><span class="tag" id="tok-tag"></span></h2>
+      <div id="flash" class="flash hidden"></div>
       <div id="feed" aria-live="polite"></div>
     </div>
     <div class="card">
@@ -65,7 +67,7 @@
     <div class="card">
       <div class="tabs">
         <button data-tab="metrics" class="active">METRICS</button>
-        <button data-tab="review">REPORT</button>
+        <button data-tab="review">NOTE</button>
         <button data-tab="code">CODE</button>
         <button data-tab="trades">TRADES</button>
         <a id="qs-link" target="_blank" rel="noopener" class="tab-link hidden">QUANTSTATS TEAR SHEET ↗</a>
@@ -80,7 +82,7 @@
   <section class="col right">
     <div class="card">
       <h2><span>[S-05] Experiment log</span><span class="tag" id="hist-count">0 RUNS</span></h2>
-      <table id="history"><thead><tr><th>#</th><th>Strategy</th><th>Verdict</th><th class="num">OOS Sharpe</th><th class="num">OOS ret %</th><th class="num">Max DD %</th></tr></thead><tbody></tbody></table>
+      <table id="history"><thead><tr><th>#</th><th>Strategy</th><th>Verdict</th><th class="num">OOS Sharpe</th><th class="num">OOS ret %</th><th class="num">Max DD %</th><th class="num">Cost $</th></tr></thead><tbody></tbody></table>
     </div>
     <div class="card">
       <h2><span>[S-06] Knowledge base</span></h2>

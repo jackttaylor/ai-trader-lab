@@ -17,21 +17,34 @@ import anthropic
 
 from .indicators import ALL as INDICATORS
 
-DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 
+# USD per million tokens: (input, output, cache read). Cache writes are billed at 1.25x input.
+PRICES = {
+    "claude-opus-5-5": (4.0, 20.0, 0.20),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10),
+    "claude-haiku-5-5": (0.10, 0.50, 0.01),
+    "claude-fable-5-2": (8.0, 40.0, 0.20),
+    "claude-opus-5": (5.0, 25.0, 0.50),
+}
+
+# One call per iteration: Claude judges the previous run (in a sentence, citing numbers)
+# and proposes the next one. Keeping prose fields short is the main cost lever.
 PROPOSAL_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["strategy_name", "hypothesis", "rationale", "builds_on", "code", "param_grid"],
+    "required": ["previous_verdict", "previous_note", "lesson", "strategy_name", "hypothesis", "code", "param_grid"],
     "properties": {
-        "strategy_name": {"type": "string", "description": "Short, descriptive, unique name"},
-        "hypothesis": {"type": "string", "description": "One or two sentences: what market behaviour you expect to exploit and why"},
-        "rationale": {"type": "string", "description": "How this follows from earlier results and lessons"},
-        "builds_on": {"type": "array", "items": {"type": "integer"}, "description": "Iteration numbers this idea builds on"},
-        "code": {"type": "string", "description": "Python source defining class AgentStrategy(Strategy)"},
+        "previous_verdict": {"type": "string", "enum": ["promising", "inconclusive", "rejected", "broken", "none"],
+                             "description": "Verdict on the most recent experiment, 'none' if there is none"},
+        "previous_note": {"type": "string", "description": "<= 30 words on the most recent experiment, citing its numbers. Empty if none."},
+        "lesson": {"type": "string", "description": "<= 20 words: one new reusable lesson, or empty"},
+        "strategy_name": {"type": "string", "description": "<= 6 words"},
+        "hypothesis": {"type": "string", "description": "<= 30 words: what you expect and why"},
+        "code": {"type": "string", "description": "Python source defining class AgentStrategy(Strategy). No comments or docstrings."},
         "param_grid": {
             "type": "array",
-            "description": "Class attributes to optimise on in-sample data. Keep the grid small (<= 60 combinations).",
+            "description": "Class attributes to optimise in-sample. <= 3 params, <= 40 combinations.",
             "items": {
                 "type": "object", "additionalProperties": False, "required": ["name", "values"],
                 "properties": {"name": {"type": "string"}, "values": {"type": "array", "items": {"type": "number"}}},
@@ -40,55 +53,31 @@ PROPOSAL_SCHEMA = {
     },
 }
 
-REVIEW_SCHEMA = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["verdict", "summary", "what_worked", "what_failed", "overfitting_risk", "lessons", "next_direction"],
-    "properties": {
-        "verdict": {"type": "string", "enum": ["promising", "inconclusive", "rejected", "broken"]},
-        "summary": {"type": "string", "description": "Plain-English report of the test, 2-4 sentences, citing numbers"},
-        "what_worked": {"type": "string"},
-        "what_failed": {"type": "string"},
-        "overfitting_risk": {"type": "string", "enum": ["low", "medium", "high"]},
-        "lessons": {"type": "array", "items": {"type": "string"}, "description": "0-3 general, reusable lessons"},
-        "next_direction": {"type": "string", "description": "What to try next and why"},
-    },
-}
+SYSTEM_PROMPT = f"""You are an autonomous quantitative researcher in a propose -> backtest -> learn loop.
+Each turn: judge the latest experiment from its numbers, then propose ONE new strategy.
+Goal: robust risk-adjusted performance on OUT-OF-SAMPLE data.
 
-SYSTEM_PROMPT = f"""You are an autonomous quantitative researcher running a disciplined research loop.
-Each iteration you propose ONE trading strategy, it is backtested, and you review the evidence.
-Your goal is a strategy with robust risk-adjusted performance on OUT-OF-SAMPLE data, not a
-pretty in-sample curve.
+Be terse. Every text field has a word limit; cite numbers, not adjectives. Code has no comments.
 
-## How strategies are written
-Write Python for backtesting.py. Define exactly `class AgentStrategy(Strategy):`.
-- Tunable parameters are class attributes (ints or floats), e.g. `fast = 10`.
-- In `init(self)` wrap every indicator in `self.I(...)`, e.g. `self.ma = self.I(SMA, self.data.Close, self.fast)`.
-- In `next(self)` trade with `self.buy()`, `self.sell()`, `self.position.close()`, optional `sl=`/`tp=`/`size=`.
-  `size` is a fraction of equity if 0<size<1, otherwise whole units. Check `self.position` / `self.position.is_long`.
+## Writing strategies (backtesting.py)
+Define exactly `class AgentStrategy(Strategy):`.
+- Tunable parameters are class attributes, e.g. `fast = 10`.
+- In `init` wrap indicators in `self.I(...)`, e.g. `self.ma = self.I(SMA, self.data.Close, self.fast)`.
+- In `next` use `self.buy()`, `self.sell()`, `self.position.close()`, optional `sl=`/`tp=`/`size=` (0<size<1 = fraction of equity).
 - Every `self.buy()` opens an ADDITIONAL trade even when already long (pyramiding). Guard entries with
   `if not self.position:` unless you deliberately want to scale in, and then cap it.
-- Data: `self.data.Open/High/Low/Close/Volume` (numpy-like, `[-1]` is the current bar). `self.equity` is current equity.
-- Already in scope (do not import): Strategy, np, pd, math, crossover, cross, barssince, resample_apply,
-  and indicators {', '.join(sorted(INDICATORS))}.
-  Signatures: SMA/EMA/STD/ROC/ZSCORE(x, n); RSI(x, n=14); ATR(high, low, close, n=14);
-  BBANDS(x, n=20, k=2.0)->(upper, mid, lower); MACD(x, fast, slow, signal)->(macd, signal, hist);
-  DONCHIAN(high, low, n)->(upper, lower).
-- Only numpy/pandas/math may be imported. No file, network, or OS access.
-- Never look ahead: only use data up to index -1.
+- Data: `self.data.Open/High/Low/Close/Volume`, `[-1]` is the current bar. Never look ahead.
+- In scope (do not import): Strategy, np, pd, math, crossover, cross, barssince, resample_apply,
+  {', '.join(sorted(INDICATORS))}.
+  SMA/EMA/STD/ROC/ZSCORE(x, n); RSI(x, n=14); ATR(high, low, close, n=14); BBANDS(x, n, k)->(upper, mid, lower);
+  MACD(x, fast, slow, signal)->(macd, signal, hist); DONCHIAN(high, low, n)->(upper, lower).
+- Only numpy/pandas/math may be imported. No file, network or OS access.
 
-## How you are evaluated
-Parameters in `param_grid` are optimised for Sharpe on the in-sample segment (first ~70%), then frozen
-and run on the unseen out-of-sample segment. The leaderboard ranks by out-of-sample Sharpe, and
-strategies with fewer than 8 out-of-sample trades are not ranked. Commission is charged per trade.
-Compare against buy & hold.
-
-## Research discipline
-- Each proposal tests one clear, falsifiable hypothesis. Say what you expect to see.
-- Learn from history: do not repeat failed ideas; vary one thing at a time when refining a promising one,
-  and explore a genuinely different family when progress stalls.
-- Prefer few parameters and small grids; a large IS/OOS gap means overfitting.
-- Be honest in reviews. A negative result is useful if it teaches something.
+## Evaluation
+`param_grid` is optimised for Sharpe on the in-sample ~70%, then frozen and run on the unseen out-of-sample 30%.
+Leaderboard = OOS Sharpe; < 8 OOS trades = unranked. Commission is charged. Compare with buy & hold.
+A big IS/OOS gap means overfitting. Do not repeat failed ideas; refine winners one change at a time;
+switch family when stuck. Prefer few parameters.
 """
 
 
@@ -96,36 +85,45 @@ class AgentError(RuntimeError):
     pass
 
 
+def cost_usd(model: str, usage) -> float:
+    pin, pout, pcache = PRICES.get(model, PRICES[DEFAULT_MODEL])
+    cache_read = getattr(usage, "cache_read_input_tokens", 0) or 0
+    cache_write = getattr(usage, "cache_creation_input_tokens", 0) or 0
+    return (usage.input_tokens * pin + cache_write * pin * 1.25 + cache_read * pcache
+            + usage.output_tokens * pout) / 1e6
+
+
 class ClaudeAgent:
-    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "high",
-                 on_thinking: Callable[[str], None] | None = None):
+    def __init__(self, model: str = DEFAULT_MODEL, effort: str = "low", max_tokens: int = 12000,
+                 on_usage: Callable[[dict], None] | None = None):
         self.client = anthropic.Anthropic()
         self.model = model
         self.effort = effort
-        self.on_thinking = on_thinking or (lambda s: None)
+        self.max_tokens = max_tokens
+        self.on_usage = on_usage or (lambda u: None)
 
     def _call(self, user: str, schema: dict) -> dict:
-        buf = ""
         with self.client.beta.messages.stream(
             model=self.model,
-            max_tokens=64000,
-            system=SYSTEM_PROMPT,
+            max_tokens=self.max_tokens,
+            # the system prompt is identical every call, so it is cached
+            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
             messages=[{"role": "user", "content": user}],
-            thinking={"type": "adaptive", "display": "summarized"},
+            # thinking can't be switched off on current models; low effort keeps it short.
+            # "omitted" = we don't download the reasoning text (it is billed the same either way).
+            thinking={"type": "adaptive", "display": "omitted"},
             output_config={"effort": self.effort, "format": {"type": "json_schema", "schema": schema}},
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
         ) as stream:
-            for event in stream:
-                if event.type == "content_block_delta" and getattr(event.delta, "type", "") == "thinking_delta":
-                    buf += event.delta.thinking
-                    # flush on sentence/paragraph boundaries so the dashboard updates smoothly
-                    if len(buf) > 160 or buf.endswith(("\n", ". ")):
-                        self.on_thinking(buf)
-                        buf = ""
-            if buf:
-                self.on_thinking(buf)
             msg = stream.get_final_message()
+        u = msg.usage
+        self.on_usage({
+            "model": msg.model, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
+            "cache_read_tokens": getattr(u, "cache_read_input_tokens", 0) or 0,
+            "cache_write_tokens": getattr(u, "cache_creation_input_tokens", 0) or 0,
+            "cost_usd": round(cost_usd(self.model, u), 5),
+        })
         if msg.stop_reason == "refusal":
             raise AgentError(f"Model declined: {getattr(msg, 'stop_details', None)}")
         if msg.stop_reason == "max_tokens":
@@ -138,9 +136,6 @@ class ClaudeAgent:
 
     def propose(self, context: str) -> dict:
         return self._call(context, PROPOSAL_SCHEMA)
-
-    def review(self, context: str) -> dict:
-        return self._call(context, REVIEW_SCHEMA)
 
 
 # ---------------------------------------------------------------------------
@@ -202,32 +197,22 @@ MOCK_STRATEGIES = [
 
 
 class MockAgent:
-    """Cycles through canned strategies and fakes streaming reasoning."""
+    """Cycles through canned strategies; no API calls."""
     model = "mock"
 
-    def __init__(self, on_thinking: Callable[[str], None] | None = None, delay: float = 0.15):
-        self.on_thinking = on_thinking or (lambda s: None)
+    def __init__(self, on_usage: Callable[[dict], None] | None = None, delay: float = 0.3):
+        self.on_usage = on_usage or (lambda u: None)
         self.delay = delay
         self.i = 0
 
-    def _think(self, lines):
-        for line in lines:
-            self.on_thinking(line + "\n")
-            time.sleep(self.delay)
-
     def propose(self, context: str) -> dict:
+        time.sleep(self.delay)
         name, hyp, code, grid = MOCK_STRATEGIES[self.i % len(MOCK_STRATEGIES)]
+        first = self.i == 0
         self.i += 1
-        self._think(["Reading the experiment journal and lessons so far.",
-                     f"Considering a {name.lower()} approach.", hyp,
-                     "Keeping the parameter grid small to limit overfitting."])
-        return {"strategy_name": name, "hypothesis": hyp,
-                "rationale": "Mock agent: cycling through classic strategy families.",
-                "builds_on": [], "code": code, "param_grid": grid}
-
-    def review(self, context: str) -> dict:
-        self._think(["Comparing in-sample and out-of-sample metrics.", "Checking against buy & hold."])
-        verdict = random.choice(["promising", "inconclusive", "rejected"])
-        return {"verdict": verdict, "summary": "Mock review of the backtest.", "what_worked": "-",
-                "what_failed": "-", "overfitting_risk": "medium",
-                "lessons": [f"Mock lesson from iteration {self.i}."], "next_direction": "Try another family."}
+        self.on_usage({"model": "mock", "input_tokens": 2500, "output_tokens": 600,
+                       "cache_read_tokens": 0, "cache_write_tokens": 0, "cost_usd": 0.0})
+        return {"previous_verdict": "none" if first else random.choice(["promising", "inconclusive", "rejected"]),
+                "previous_note": "" if first else "Mock note on the previous run.",
+                "lesson": "" if first else f"Mock lesson {self.i}.",
+                "strategy_name": name, "hypothesis": hyp, "code": code, "param_grid": grid}

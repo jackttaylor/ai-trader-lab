@@ -111,22 +111,26 @@ async function loadState() {
   $("#kpi-iter").textContent = state.iteration ? `${state.iteration} / ${state.max_iterations}` : "–";
   $("#kpi-best").textContent = state.leaderboard?.length ? fmt(state.leaderboard[0].score) : "–";
   $("#kpi-model").textContent = state.model || "–";
+  const u = state.usage;
+  $("#kpi-cost").textContent = u ? `$${u.cost_usd.toFixed(3)}` + (state.max_cost ? ` / ${state.max_cost}` : "") : "–";
+  $("#tok-tag").textContent = u ? `${u.calls} CALLS · ${(u.input_tokens / 1000).toFixed(1)}K IN · ${(u.output_tokens / 1000).toFixed(1)}K OUT` : "";
   $("#dataset").textContent = state.dataset || "";
   $("#cur-tag").textContent = state.current ? `ITER ${state.current.n} · ${String(state.phase).toUpperCase()}` : "STANDBY";
   $("#hist-count").textContent = `${(state.iterations || []).length} RUNS`;
   $("#sys-line").textContent = state.status === "running" ? "AGENT ONLINE · ALL SYSTEMS OPERATIONAL" : `AGENT ${String(state.status || "offline").toUpperCase()}`;
-  renderCurrent(); renderHistory(); renderLessons();
+  renderCurrent(); renderHistory(); renderLessons(); renderRunLog();
   const last = state.iterations?.at(-1);
   if (!pinned && last && last.n !== selected) selectIteration(last.n);
 }
 
 function renderCurrent() {
-  const c = state.current;
-  $("#current").innerHTML = c
-    ? `<div class="name">#${c.n} ${esc(c.name)}</div><p class="hyp">${esc(c.hypothesis)}</p>
-       <p class="muted">${esc(c.rationale)}</p>
-       <div class="grid">${(c.param_grid || []).map((p) => `${esc(p.name)} ∈ [${p.values.join(", ")}]`).join("<br>")}</div>`
-    : `<p class="muted">${state.status === "running" ? "Designing the next hypothesis…" : "Idle."}</p>`;
+  const c = state.current, last = state.iterations?.at(-1);
+  const phase = { proposing: "Claude is reviewing the last run and writing the next strategy", backtesting: "Backtesting: optimising on in-sample data, then testing out-of-sample", idle: "Idle" }[state.phase] || state.phase;
+  let html = `<p>${esc(state.status === "running" ? phase : `Session ${state.status || "waiting"}`)}.</p>`;
+  if (c) html += `<div class="name">#${c.n} ${esc(c.name)}</div><p class="hyp">${esc(c.hypothesis)}</p>
+       <div class="grid">${(c.param_grid || []).map((p) => `${esc(p.name)} ∈ [${p.values.join(", ")}]`).join(" · ")}</div>`;
+  else if (last) html += `<p class="muted">Last: #${last.n} ${esc(last.name)}, OOS Sharpe ${fmt(last.out_of_sample?.sharpe)}, ${esc(last.verdict)}.</p>`;
+  $("#current").innerHTML = html;
 }
 
 function renderHistory() {
@@ -138,8 +142,8 @@ function renderHistory() {
       <td><span class="verdict ${esc(it.verdict)}">${esc(it.verdict || "")}</span></td>
       <td class="num">${fmt(it.score)}</td>
       <td class="num ${signCls(o.return_pct)}">${fmt(o.return_pct, 1)}</td>
-      <td class="num">${fmt(o.max_dd_pct, 1)}</td></tr>`;
-  }).join("") || `<tr><td colspan="6" class="muted">No results yet.</td></tr>`;
+      <td class="num">${fmt(o.max_dd_pct, 1)}</td><td class="num">${fmt(it.cost_usd, 3)}</td></tr>`;
+  }).join("") || `<tr><td colspan="7" class="muted">No results yet.</td></tr>`;
   document.querySelectorAll("#history tbody tr[data-n]").forEach((tr) =>
     tr.addEventListener("click", () => { pinned = tr.dataset.n != state.iterations.at(-1).n; selectIteration(+tr.dataset.n); }));
 }
@@ -179,14 +183,13 @@ function renderMetrics(res) {
 }
 
 function renderReview(p, rev, res) {
+  const it = state.iterations?.find((x) => x.n === selected) || {};
+  const o = res.out_of_sample || {}, i = res.in_sample || {};
   $("#tab-review").innerHTML = `<div class="review">
     <h3>Hypothesis</h3><p>${esc(p.hypothesis)}</p>
-    <h3>Rationale</h3><p>${esc(p.rationale)}</p>
-    ${rev.summary ? `<h3>Report</h3><p>${esc(rev.summary)}</p>
-    <h3>What worked</h3><p>${esc(rev.what_worked)}</p>
-    <h3>What failed</h3><p>${esc(rev.what_failed)}</p>
-    <h3>Overfitting risk</h3><p>${esc(rev.overfitting_risk)}</p>
-    <h3>Next direction</h3><p>${esc(rev.next_direction)}</p>` : `<p class="muted">Review pending…</p>`}
+    <h3>Evidence</h3><p>OOS Sharpe ${fmt(o.sharpe)} (IS ${fmt(i.sharpe)}) · OOS return ${fmt(o.return_pct, 1)}% vs buy &amp; hold ${fmt(o.buy_hold_pct, 1)}% · max DD ${fmt(o.max_dd_pct, 1)}% · ${o.trades ?? "–"} trades · win ${fmt(o.win_rate_pct, 0)}%</p>
+    <h3>Claude's note</h3><p>${esc(it.note || (it.n === state.iterations?.at(-1)?.n ? "Written when the next run is proposed." : "–"))}</p>
+    <h3>Cost</h3><p>$${fmt(it.cost_usd, 4)} · ${fmt(it.seconds, 1)}s</p>
     ${res.report_error ? `<p class="muted">QuantStats report failed: ${esc(res.report_error)}</p>` : ""}</div>`;
 }
 
@@ -198,46 +201,31 @@ function renderTrades(res) {
     : `<p class="muted">No trades.</p>`;
 }
 
-/* ---------- live event feed ---------- */
-const feed = $("#feed");
-let lastThinking = null;
-const MAX_FEED = 800;
-
-function addEntry(cls, html) {
-  const div = document.createElement("div");
-  div.className = "ev " + cls; div.innerHTML = html;
-  feed.appendChild(div);
-  while (feed.childElementCount > MAX_FEED) feed.firstChild.remove();
-  return div;
+/* ---------- run log: one compact paragraph per run, numbers first ---------- */
+function renderRunLog() {
+  const its = [...(state.iterations || [])].reverse();
+  $("#feed").innerHTML = its.map((it) => {
+    const o = it.out_of_sample || {}, i = it.in_sample || {};
+    const nums = it.error
+      ? `<span class="neg">Failed: ${esc(it.error)}</span>`
+      : `OOS Sharpe <b>${fmt(o.sharpe)}</b> (IS ${fmt(i.sharpe)}) · ret ${fmt(o.return_pct, 1)}% vs B&amp;H ${fmt(o.buy_hold_pct, 1)}% · DD ${fmt(o.max_dd_pct, 1)}% · ${o.trades ?? "–"} tr`;
+    return `<div class="ev run ${esc(it.verdict)}" data-n="${it.n}">
+      <div class="meta">#${String(it.n).padStart(3, "0")} · ${esc(it.name)} · <span class="verdict ${esc(it.verdict)}">${esc(it.verdict)}</span> · $${fmt(it.cost_usd, 3)}</div>
+      <div>${nums}</div>${it.note ? `<div class="muted">${esc(it.note)}</div>` : ""}</div>`;
+  }).join("") || `<p class="muted">No runs yet.</p>`;
+  document.querySelectorAll("#feed .run").forEach((el) => el.addEventListener("click", () => { pinned = true; selectIteration(+el.dataset.n); }));
 }
 
 function onEvent(ev) {
-  const d = ev.data;
-  const time = new Date(ev.ts * 1000).toISOString().slice(11, 19) + "Z";
-  const meta = `<div class="meta">${time} · ITER ${ev.iteration ?? "–"}</div>`;
-  if (ev.type === "thinking") {
-    if (!lastThinking) lastThinking = addEntry("thinking", meta + "<span></span>");
-    lastThinking.querySelector("span").textContent += d;
-  } else {
-    lastThinking = null;
-    switch (ev.type) {
-      case "phase": addEntry("phase", `${esc(d.phase)} · ${esc(d.detail)}`); break;
-      case "hypothesis": addEntry("hypothesis", `${meta}<b>Proposed: ${esc(d.strategy_name)}</b><br>${esc(d.hypothesis)}`); break;
-      case "result": addEntry("result", d.ok
-        ? `${meta}<b>Backtest done</b> in ${d.seconds}s · OOS Sharpe ${fmt(d.out_of_sample?.sharpe)} · OOS return ${fmt(d.out_of_sample?.return_pct, 1)}% vs B&amp;H ${fmt(d.out_of_sample?.buy_hold_pct, 1)}% · ${d.out_of_sample?.trades} trades`
-        : `${meta}<b>Backtest failed</b>: ${esc(d.error)}`); break;
-      case "review": addEntry("review", `${meta}<span class="verdict ${esc(d.verdict)}">${esc(d.verdict)}</span> ${esc(d.summary)}`); break;
-      case "lesson": addEntry("lesson", `${meta}Lesson: ${esc(d)}`); break;
-      case "error": addEntry("error", `${meta}${esc(typeof d === "string" ? d : d.message)}`); break;
-      case "hint": addEntry("hint", `${meta}Applying your guidance: ${esc(d)}`); break;
-      case "hint_queued": addEntry("hint_queued", `${meta}Guidance queued for next iteration: ${esc(d)}`); break;
-      case "control": addEntry("control", `${meta}${esc(d)}`); break;
-      case "session": addEntry("phase", `session started · ${esc(d.model)}`); break;
-      case "session_end": addEntry("phase", "session finished"); break;
-    }
-  }
-  if ($("#follow").checked) feed.scrollTop = feed.scrollHeight;
-  if (["phase", "result", "review", "control", "session_end", "hypothesis"].includes(ev.type)) scheduleState();
+  if (["error", "hint", "hint_queued", "control"].includes(ev.type)) flash(ev);
+  if (["phase", "result", "note", "usage", "control", "session_end", "hypothesis", "lesson"].includes(ev.type)) scheduleState();
+}
+
+function flash(ev) {
+  const d = ev.data, msg = typeof d === "string" ? d : d?.message;
+  const el = $("#flash");
+  el.textContent = `${ev.type.replace("_", " ").toUpperCase()}: ${msg || ""}`.slice(0, 240);
+  el.className = "flash " + ev.type;
 }
 
 let stateTimer = null;

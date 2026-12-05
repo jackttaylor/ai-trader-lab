@@ -94,7 +94,7 @@ main { display: grid; grid-template-columns: 360px minmax(0, 1fr) 420px; gap: 10
 #current .grid { font-size: 11px; color: var(--text-secondary); border-top: 1px dashed var(--border); padding-top: 6px; }
 
 .feed-card { flex: 1; display: flex; flex-direction: column; }
-#feed { height: 52vh; min-height: 300px; overflow-y: auto; font-size: 11.5px; padding-right: 4px; }
+#feed { height: 46vh; min-height: 300px; overflow-y: auto; font-size: 11.5px; padding-right: 4px; }
 .ev { margin: 0 0 8px; padding-left: 8px; border-left: 1px solid var(--border-hi); }
 .ev .meta { font-size: 10px; color: var(--dim); letter-spacing: .06em; }
 .ev .meta::before { content: "▸ "; }
@@ -162,3 +162,13 @@ th { color: var(--dim); font-weight: 500; font-size: 9.5px; text-transform: uppe
 footer { padding: 6px 16px 14px; color: var(--dim); font-size: 10px; letter-spacing: .08em; border-top: 1px solid var(--border); }
 footer a { color: var(--text-secondary); }
 .ok-dot { color: var(--accent); text-shadow: 0 0 6px var(--accent); }
+
+.ev.run { cursor: pointer; padding: 4px 0 4px 8px; }
+.ev.run:hover { background: var(--surface-2); }
+.ev.run.promising { border-left-color: var(--up); }
+.ev.run.rejected, .ev.run.broken { border-left-color: var(--down); }
+.ev.run.inconclusive { border-left-color: var(--warn); }
+.ev.run .meta::before { content: ""; }
+.ev.run b { color: var(--text-primary); }
+.flash { border: 1px solid var(--warn); color: var(--warn); padding: 4px 8px; margin-bottom: 8px; font-size: 11px; }
+.flash.error { border-color: var(--down); color: #f1a3a3; }

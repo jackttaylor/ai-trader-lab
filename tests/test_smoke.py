@@ -27,8 +27,13 @@ def test_runtime_error_is_reported(tmp_path):
 
 def test_mock_loop(tmp_path):
     j = Journal(tmp_path)
-    ResearchLoop(MockAgent(delay=0), data.load("builtin:GOOG"), j, LoopConfig(iterations=2)).run()
+    holder = {}
+    agent = MockAgent(lambda u: holder["loop"].record_usage(u), delay=0)
+    loop = holder["loop"] = ResearchLoop(agent, data.load("builtin:GOOG"), j, LoopConfig(iterations=2))
+    loop.run()
     assert j.state["status"] == "finished"
     assert len(j.state["iterations"]) == 2
     assert (tmp_path / "iter_0001" / "result.json").exists()
-    assert j.events_path.read_text().count('"type": "review"') == 2
+    assert j.events_path.read_text(encoding="utf-8").count("\"type\": \"result\"") == 2
+    assert j.state["iterations"][0].get("note")  # filled in by the second proposal
+    assert j.state["usage"]["calls"] == 2
