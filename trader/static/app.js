@@ -6,6 +6,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 const fmt = (v, d = 2) => (v === null || v === undefined ? "–" : Number(v).toFixed(d));
 const signCls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
 
+const SESSION = new URLSearchParams(location.search).get("session") || "";
+const qs = (sep = "?") => (SESSION ? `${sep}session=${encodeURIComponent(SESSION)}` : "");
 let state = null;
 let selected = null;      // iteration number shown in the centre
 let pinned = false;       // user clicked a row: stop auto-following the newest result
@@ -103,7 +105,7 @@ function drawCharts(result) {
 
 /* ---------- state / header ---------- */
 async function loadState() {
-  state = await (await fetch("/api/state")).json();
+  state = await (await fetch("/api/state" + qs())).json();
   const pill = $("#status-pill");
   pill.textContent = state.status || "waiting";
   pill.className = "pill " + (state.status || "");
@@ -156,15 +158,15 @@ function renderLessons() {
 async function selectIteration(n) {
   selected = n;
   document.querySelectorAll("#history tbody tr").forEach((tr) => tr.classList.toggle("selected", +tr.dataset.n === n));
-  const r = await fetch(`/api/iterations/${n}`);
+  const r = await fetch(`/api/iterations/${n}` + qs());
   if (!r.ok) return;
   const it = await r.json();
   const p = it.proposal || {}, res = it.result || {}, rev = it.review || {};
   $("#sel-title").textContent = `#${String(n).padStart(3, "0")} // ${(p.strategy_name || "").toUpperCase()}`;
   $("#sel-verdict").innerHTML = rev.verdict ? `<span class="verdict ${esc(rev.verdict)}">${esc(rev.verdict)}</span>` : "";
   $("#code").textContent = p.code || "";
-  const qs = $("#qs-link");
-  qs.classList.toggle("hidden", !it.has_report); qs.href = `/reports/${n}`;
+  const qsLink = $("#qs-link");
+  qsLink.classList.toggle("hidden", !it.has_report); qsLink.href = `/reports/${n}` + qs();
   drawCharts(res);
   renderMetrics(res);
   renderReview(p, rev, res);
@@ -234,7 +236,7 @@ function scheduleState() { clearTimeout(stateTimer); stateTimer = setTimeout(loa
 function connect() {
   let since = 0;
   const open = () => {
-    const es = new EventSource(`/api/events?since=${since}`);
+    const es = new EventSource(`/api/events?since=${since}` + qs("&"));
     es.onmessage = (m) => { const ev = JSON.parse(m.data); since = ev.seq; onEvent(ev); };
     es.onerror = () => { es.close(); $("#status-pill").textContent = "reconnecting"; setTimeout(open, 2000); };
   };
@@ -242,7 +244,7 @@ function connect() {
 }
 
 /* ---------- controls ---------- */
-const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const post = (url, body) => fetch(url + qs(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 $("#btn-pause").onclick = () => post("/api/control", { action: "pause" }).then(scheduleState);
 $("#btn-resume").onclick = () => post("/api/control", { action: "resume" }).then(scheduleState);
 $("#btn-stop").onclick = () => post("/api/control", { action: "stop" }).then(scheduleState);

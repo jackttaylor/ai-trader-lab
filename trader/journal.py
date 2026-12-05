@@ -13,7 +13,8 @@ import threading
 import time
 from pathlib import Path
 
-_lock = threading.Lock()
+_lock = threading.RLock()
+_seqs: dict[str, int] = {}  # per events file, shared by every Journal object in this process
 
 
 def _atomic_write(path: Path, data) -> None:
@@ -35,7 +36,11 @@ class Journal:
         self.events_path = root / "events.jsonl"
         self.state_path = root / "state.json"
         self.control_path = root / "control.json"
-        self._seq = sum(1 for _ in self.events_path.open(encoding="utf-8")) if self.events_path.exists() else 0
+        key = str(self.events_path.resolve())
+        with _lock:
+            if key not in _seqs:
+                _seqs[key] = sum(1 for _ in self.events_path.open(encoding="utf-8")) if self.events_path.exists() else 0
+        self._key = key
         self.state = json.loads(self.state_path.read_text(encoding="utf-8")) if self.state_path.exists() else {
             "status": "idle", "phase": "idle", "iteration": 0, "max_iterations": 0,
             "current": None, "leaderboard": [], "lessons": [], "iterations": [],
@@ -45,8 +50,8 @@ class Journal:
     # ---- events -------------------------------------------------------
     def emit(self, type_: str, data: dict | str | None = None, iteration: int | None = None) -> None:
         with _lock:
-            self._seq += 1
-            ev = {"seq": self._seq, "ts": time.time(), "type": type_,
+            _seqs[self._key] += 1
+            ev = {"seq": _seqs[self._key], "ts": time.time(), "type": type_,
                   "iteration": iteration if iteration is not None else self.state.get("iteration"),
                   "data": data}
             with self.events_path.open("a", encoding="utf-8", newline="\n") as f:

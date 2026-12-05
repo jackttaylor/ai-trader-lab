@@ -1,0 +1,162 @@
+"""Creating, continuing and listing research sessions (shared by the CLI and the launcher page)."""
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from .agent import DEFAULT_MODEL
+from .journal import Journal
+
+SESSION_RE = re.compile(r"^[\w.\-]+$")
+
+
+@dataclass
+class SessionSpec:
+    data: str = "builtin:GOOG"
+    start: str | None = None
+    end: str | None = None
+    interval: str = "1d"
+    oos: float = 0.3
+    iterations: int = 10
+    max_cost: float | None = None
+    model: str = DEFAULT_MODEL
+    effort: str = "low"
+    max_tokens: int = 12000
+    mock: bool = False
+    cash: float = 100_000
+    commission: float = 0.001
+    history_window: int = 15
+    repair_attempts: int = 1
+    resume: str | None = None                       # continue this session (same data, same history)
+    seed: list[str] = field(default_factory=list)   # new session that learns from these sessions
+
+
+def session_path(root: Path, sid: str) -> Path:
+    if not SESSION_RE.match(sid or ""):
+        raise ValueError(f"Bad session id: {sid!r}")
+    p = root / sid
+    if not (p / "state.json").exists():
+        raise ValueError(f"No such session: {sid}")
+    return p
+
+
+def _read_state(p: Path) -> dict:
+    try:
+        return json.loads((p / "state.json").read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def list_sessions(root: Path) -> list[dict]:
+    if not root.exists():
+        return []
+    out = []
+    for p in root.iterdir():
+        st = _read_state(p) if (p / "state.json").exists() else None
+        if not st:
+            continue
+        cfg = st.get("config") or {}
+        board = st.get("leaderboard") or []
+        out.append({
+            "id": p.name,
+            "updated_at": st.get("updated_at") or (p / "state.json").stat().st_mtime,
+            "status": st.get("status"),
+            "data": cfg.get("data") or (st.get("dataset") or "").split(":")[0].replace("Dataset ", ""),
+            "start": cfg.get("start"), "end": cfg.get("end"), "interval": cfg.get("interval"),
+            "model": st.get("model"),
+            "iterations": len(st.get("iterations") or []),
+            "best": board[0] if board else None,
+            "lessons": len(st.get("lessons") or []),
+            "cost_usd": (st.get("usage") or {}).get("cost_usd", 0),
+        })
+    return sorted(out, key=lambda s: s["updated_at"], reverse=True)
+
+
+def _gather_prior(root: Path, sids: list[str], max_rows: int = 12, max_lessons: int = 15) -> tuple[list, list]:
+    """Best results and lessons from earlier sessions, for a new session to build on."""
+    rows, lessons = [], []
+    for sid in sids:
+        st = _read_state(session_path(root, sid))
+        data = (st.get("config") or {}).get("data") or "?"
+        for it in st.get("iterations") or []:
+            if it.get("score") is not None:
+                rows.append({"session": sid, "data": data, "n": it["n"], "name": it["name"],
+                             "best_params": it.get("best_params"), "score": it["score"],
+                             "out_of_sample": it.get("out_of_sample"), "in_sample": it.get("in_sample")})
+        for l in st.get("lessons") or []:
+            if l not in lessons:
+                lessons.append(l)
+    rows.sort(key=lambda r: r["score"], reverse=True)
+    return rows[:max_rows], lessons[-max_lessons:]
+
+
+def prepare(root: Path, spec: SessionSpec):
+    """Build the journal, dataset, agent and loop for a spec. Returns (session_path, loop)."""
+    from . import data
+    from .agent import ClaudeAgent, MockAgent
+    from .loop import LoopConfig, ResearchLoop
+
+    if spec.resume:
+        path = session_path(root, spec.resume)
+        prev = _read_state(path).get("config") or {}
+        # a continued session must keep its original data so results stay comparable
+        for k in ("data", "start", "end", "interval", "oos"):
+            if k in prev:
+                setattr(spec, k, prev[k])
+    else:
+        path = root / time.strftime("%Y%m%d-%H%M%S")
+        while path.exists():
+            time.sleep(1); path = root / time.strftime("%Y%m%d-%H%M%S")
+
+    ds = data.load(spec.data, spec.start, spec.end, spec.interval, spec.oos)  # raises on a bad ticker
+    j = Journal(path)
+    j.write_control(paused=False, stop=False, hints=[])
+    j.update(config={k: v for k, v in asdict(spec).items() if k != "resume"})
+    if spec.seed and not spec.resume:
+        prior, lessons = _gather_prior(root, spec.seed)
+        j.update(prior=prior, prior_sessions=spec.seed, lessons=lessons)
+        j.emit("control", f"Seeded from {len(spec.seed)} earlier session(s): {len(prior)} results, {len(lessons)} lessons")
+
+    holder = {}
+    on_usage = lambda u: holder["loop"].record_usage(u)
+    agent = MockAgent(on_usage) if spec.mock else ClaudeAgent(spec.model, spec.effort, spec.max_tokens, on_usage)
+    loop = holder["loop"] = ResearchLoop(agent, ds, j, LoopConfig(
+        iterations=spec.iterations, cash=spec.cash, commission=spec.commission, max_cost=spec.max_cost,
+        history_window=spec.history_window, repair_attempts=spec.repair_attempts))
+    return path, loop
+
+
+class Runner:
+    """Runs at most one loop at a time in a background thread (used by the launcher page)."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self.thread: threading.Thread | None = None
+        self.session: str | None = None
+        self.error: str | None = None
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.thread and self.thread.is_alive())
+
+    def start(self, spec: SessionSpec) -> str:
+        if self.busy:
+            raise RuntimeError(f"Session {self.session} is still running. Stop it first.")
+        path, loop = prepare(self.root, spec)
+        self.session, self.error = path.name, None
+
+        def target():
+            try:
+                loop.run()
+            except Exception as e:  # surface on the launcher page
+                self.error = f"{type(e).__name__}: {e}"
+                loop.j.update(status="crashed")
+                loop.j.emit("error", self.error)
+
+        self.thread = threading.Thread(target=target, daemon=True, name=f"loop-{path.name}")
+        self.thread.start()
+        return path.name

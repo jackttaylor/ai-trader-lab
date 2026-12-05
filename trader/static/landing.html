@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader Lab // Launcher</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/landing.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◉</span> AI TRADER LAB <span class="dim">// MISSION CONTROL</span></div>
+  <div class="status"><span id="run-pill" class="pill">idle</span><a id="run-link" class="hidden" href="#">OPEN LIVE DASHBOARD ▸</a></div>
+  <div class="kpis">
+    <div class="kpi"><span class="label">SESSIONS</span><span id="k-sessions" class="value">–</span></div>
+    <div class="kpi"><span class="label">ALL-TIME SPEND</span><span id="k-spend" class="value">–</span></div>
+    <div class="kpi"><span class="label">BEST OOS SHARPE</span><span id="k-best" class="value">–</span></div>
+  </div>
+</header>
+
+<main class="launch">
+  <form id="form" class="col">
+    <div class="card">
+      <h2><span>[L-01] Start mode</span></h2>
+      <div class="modes">
+        <label><input type="radio" name="mode" value="new" checked> <b>NEW</b><small>Blank memory. Ignores earlier sessions.</small></label>
+        <label><input type="radio" name="mode" value="seed"> <b>BUILD ON PREVIOUS</b><small>New session that starts with the lessons and best results of the sessions you tick.</small></label>
+        <label><input type="radio" name="mode" value="resume"> <b>CONTINUE</b><small>Add more runs to one earlier session (keeps its data and full history).</small></label>
+      </div>
+      <p id="mode-hint" class="muted"></p>
+    </div>
+
+    <div class="card">
+      <h2><span>[L-02] Market data</span></h2>
+      <div class="fields">
+        <label>Ticker / source
+          <input name="data" list="tickers" value="SPY" required>
+          <datalist id="tickers">
+            <option value="SPY"><option value="QQQ"><option value="IWM"><option value="AAPL"><option value="MSFT">
+            <option value="NVDA"><option value="GLD"><option value="BTC-USD"><option value="ETH-USD"><option value="EURUSD=X">
+            <option value="builtin:GOOG"><option value="builtin:EURUSD"><option value="builtin:BTCUSD">
+          </datalist>
+          <small>Yahoo Finance ticker, builtin:GOOG (offline sample) or csv:C:\path\file.csv</small>
+        </label>
+        <label>Start date <input name="start" type="date" value="2005-01-01"></label>
+        <label>End date <input name="end" type="date"><small>Blank = today</small></label>
+        <label>Bar interval
+          <select name="interval"><option>1d</option><option>1wk</option><option>1h</option><option>30m</option><option>15m</option></select>
+          <small>Yahoo keeps only ~2 years of hourly and 60 days of 15–30m bars</small>
+        </label>
+        <label>Out-of-sample share <input name="oos" type="number" step="0.05" min="0.1" max="0.6" value="0.3"><small>Last part of the data, never used for fitting</small></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>[L-03] Agent</span></h2>
+      <div class="fields">
+        <label>Model
+          <select name="model" id="model">
+            <option value="claude-sonnet-5-5" selected>Sonnet 5.5 · $2 / $10 per M tokens</option>
+            <option value="claude-opus-5-5">Opus 5.5 · $4 / $20 per M tokens</option>
+            <option value="claude-haiku-5-5">Haiku 5.5 · $0.10 / $0.50 per M tokens</option>
+            <option value="claude-fable-5-2">Fable 5.2 · $8 / $40 per M tokens</option>
+          </select>
+          <small id="model-note"></small>
+        </label>
+        <label>Thinking effort
+          <select name="effort"><option selected>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+          <small>Higher = more careful ideas, more output tokens</small>
+        </label>
+        <label>Output cap per call (tokens) <input name="max_tokens" type="number" min="4000" max="64000" step="1000" value="12000"></label>
+        <label>History sent to the agent (runs) <input name="history_window" type="number" min="3" max="50" value="15"><small>More = better memory, more input tokens</small></label>
+        <label>Code repair attempts <input name="repair_attempts" type="number" min="0" max="3" value="1"><small>Retries when generated code crashes</small></label>
+        <label class="check"><input name="mock" type="checkbox"> Offline demo (no API calls, canned strategies)</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>[L-04] Mission parameters</span></h2>
+      <div class="fields">
+        <label>Iterations <input name="iterations" type="number" min="1" max="500" value="10" required></label>
+        <label>Spend limit (USD) <input name="max_cost" type="number" min="0" step="0.5" value="2"><small>Stops this launch once spend reaches it. Blank = no limit</small></label>
+        <label>Starting cash <input name="cash" type="number" min="1000" step="1000" value="100000"></label>
+        <label>Commission per trade <input name="commission" type="number" min="0" max="0.02" step="0.0005" value="0.001"><small>0.001 = 0.1%</small></label>
+      </div>
+      <p id="estimate" class="muted"></p>
+      <div id="form-error" class="flash error hidden"></div>
+      <button type="submit" class="go">▶ START MISSION</button>
+    </div>
+  </form>
+
+  <section class="col">
+    <div class="card">
+      <h2><span>[L-05] Session archive</span><span class="tag" id="sel-count">0 SELECTED</span></h2>
+      <table id="sessions">
+        <thead><tr><th></th><th>Session</th><th>Data</th><th>Model</th><th class="num">Runs</th><th class="num">Best OOS Sharpe</th><th class="num">Spend $</th><th>Status</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer><span class="ok-dot">●</span> <span id="clock"></span> · Research tool only; not investment advice.</footer>
+<script src="/static/landing.js"></script>
+</body>
+</html>

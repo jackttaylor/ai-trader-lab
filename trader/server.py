@@ -1,4 +1,4 @@
-"""Live dashboard server. Reads the journal files; never blocks the loop."""
+"""Web server: launcher page + live dashboard. Reads the journal files; never blocks the loop."""
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .journal import Journal
+from .agent import PRICES
+from .journal import Journal, latest_session
+from .sessions import Runner, SessionSpec, list_sessions, session_path
 
 STATIC = Path(__file__).parent / "static"
 
@@ -24,6 +26,26 @@ class HintIn(BaseModel):
     text: str
 
 
+class StartIn(BaseModel):
+    data: str = "SPY"
+    start: str | None = None
+    end: str | None = None
+    interval: str = "1d"
+    oos: float = 0.3
+    iterations: int = 10
+    max_cost: float | None = None
+    model: str = "claude-sonnet-5-5"
+    effort: str = "low"
+    max_tokens: int = 12000
+    mock: bool = False
+    cash: float = 100_000
+    commission: float = 0.001
+    history_window: int = 15
+    repair_attempts: int = 1
+    mode: str = "new"          # new | resume | seed
+    sessions: list[str] = []   # resume: exactly one; seed: one or more
+
+
 def _read_json(p: Path):
     """Read a JSON file the loop may be rewriting (Windows can briefly lock it)."""
     for attempt in range(10):
@@ -34,25 +56,69 @@ def _read_json(p: Path):
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-def create_app(session_dir: Path) -> FastAPI:
+def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
     app = FastAPI(title="AI Trader Lab")
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    runner = runner or Runner(runs_root)
+    app.state.runner = runner
 
-    def journal() -> Journal:
-        return Journal(session_dir)
+    def sdir(session: str | None) -> Path:
+        if session:
+            try:
+                return session_path(runs_root, session)
+            except ValueError as e:
+                raise HTTPException(404, str(e))
+        p = latest_session(runs_root)
+        if not p:
+            raise HTTPException(404, "No sessions yet")
+        return p
 
+    # ---- pages ---------------------------------------------------------
     @app.get("/")
-    def index():
+    def landing():
+        return FileResponse(STATIC / "landing.html")
+
+    @app.get("/dashboard")
+    def dashboard():
         return FileResponse(STATIC / "index.html")
 
+    # ---- launcher ------------------------------------------------------
+    @app.get("/api/sessions")
+    def sessions():
+        return {"sessions": list_sessions(runs_root), "running": runner.session if runner.busy else None,
+                "last_error": runner.error,
+                "models": {m: {"input": p[0], "output": p[1]} for m, p in PRICES.items()}}
+
+    @app.post("/api/start")
+    def start(body: StartIn):
+        spec = SessionSpec(**body.model_dump(exclude={"mode", "sessions"}))
+        if body.mode == "resume":
+            if len(body.sessions) != 1:
+                raise HTTPException(400, "Pick exactly one session to continue")
+            spec.resume = body.sessions[0]
+        elif body.mode == "seed":
+            if not body.sessions:
+                raise HTTPException(400, "Pick at least one earlier session to build on")
+            spec.seed = body.sessions
+        try:
+            sid = runner.start(spec)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        except (ValueError, SystemExit) as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:
+            raise HTTPException(400, f"{type(e).__name__}: {e}")
+        return {"session": sid}
+
+    # ---- dashboard data -----------------------------------------------
     @app.get("/api/state")
-    def state():
-        p = session_dir / "state.json"
+    def state(session: str | None = None):
+        p = sdir(session) / "state.json"
         return JSONResponse(_read_json(p) if p.exists() else {"status": "waiting"})
 
     @app.get("/api/iterations/{n}")
-    def iteration(n: int):
-        d = session_dir / f"iter_{n:04d}"
+    def iteration(n: int, session: str | None = None):
+        d = sdir(session) / f"iter_{n:04d}"
         if not d.exists():
             raise HTTPException(404)
         out = {"n": n}
@@ -63,15 +129,15 @@ def create_app(session_dir: Path) -> FastAPI:
         return out
 
     @app.get("/reports/{n}")
-    def report(n: int):
-        p = session_dir / f"iter_{n:04d}" / "report.html"
+    def report(n: int, session: str | None = None):
+        p = sdir(session) / f"iter_{n:04d}" / "report.html"
         if not p.exists():
             raise HTTPException(404, "No report for this iteration")
         return FileResponse(p, media_type="text/html")
 
     @app.get("/api/events")
-    async def events(since: int = 0):
-        path = session_dir / "events.jsonl"
+    async def events(since: int = 0, session: str | None = None):
+        path = sdir(session) / "events.jsonl"
 
         async def gen():
             pos, seq = 0, since
@@ -95,8 +161,8 @@ def create_app(session_dir: Path) -> FastAPI:
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.post("/api/control")
-    def control(c: ControlIn):
-        j = journal()
+    def control(c: ControlIn, session: str | None = None):
+        j = Journal(sdir(session))
         if c.action == "pause":
             return j.write_control(paused=True)
         if c.action == "resume":
@@ -106,8 +172,8 @@ def create_app(session_dir: Path) -> FastAPI:
         raise HTTPException(400, "unknown action")
 
     @app.post("/api/hint")
-    def hint(h: HintIn):
-        j = journal()
+    def hint(h: HintIn, session: str | None = None):
+        j = Journal(sdir(session))
         c = j.read_control()
         hints = c.get("hints", []) + [h.text.strip()[:1000]]
         j.write_control(hints=hints)

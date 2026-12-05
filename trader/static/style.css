@@ -50,7 +50,7 @@ header {
 .brand .dim { font-weight: 400; letter-spacing: .06em; }
 .status { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
 #phase { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-transform: uppercase; letter-spacing: .05em; font-size: 11px; }
-.pill { padding: 1px 8px; border: 1px solid var(--border-hi); font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: .14em; color: var(--text-secondary); }
+.pill { white-space: nowrap; padding: 1px 8px; border: 1px solid var(--border-hi); font-weight: 700; text-transform: uppercase; font-size: 10px; letter-spacing: .14em; color: var(--text-secondary); }
 .pill.running { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px rgba(25,230,140,.25) inset; }
 .pill.running::before { content: "● "; animation: blink 1.2s steps(2) infinite; }
 .pill.paused { border-color: var(--warn); color: var(--warn); }
@@ -172,3 +172,6 @@ footer a { color: var(--text-secondary); }
 .ev.run b { color: var(--text-primary); }
 .flash { border: 1px solid var(--warn); color: var(--warn); padding: 4px 8px; margin-bottom: 8px; font-size: 11px; }
 .flash.error { border-color: var(--down); color: #f1a3a3; }
+
+.back { font-size: 10px; letter-spacing: .12em; color: var(--text-secondary); border: 1px solid var(--border-hi); padding: 3px 8px; }
+.back:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }

@@ -77,6 +77,12 @@ python -m trader run --data SPY --start 2005-01-01 --iterations 20 --max-cost 2
 ### Commands
 
 ```bash
+# Launcher page (recommended)
+python -m trader run
+
+# Scripted: passing --data/--iterations/--resume/--mock starts straight away
+python -m trader run --data SPY --iterations 20 --seed 20261205-232044   # build on an earlier session
+
 # Offline demo, no API calls: cycles canned strategies to exercise the pipeline
 python -m trader run --mock --iterations 6
 

@@ -80,6 +80,11 @@ class ResearchLoop:
                  f"Iteration {st['iteration']}/{st['max_iterations']}. Leaderboard (OOS Sharpe): {board}",
                  f"Lessons:\n{lessons}",
                  f"Experiments (latest last):\n{hist}"]
+        prior = st.get("prior") or []
+        if prior:
+            parts.insert(3, "Best results from earlier sessions (their dataset is shown; re-test rather than assume):\n" + "\n".join(
+                f"[{r['data']}] {r['name']} p={r.get('best_params')} | IS {_row(r.get('in_sample'))} | OOS {_row(r.get('out_of_sample'))}"
+                for r in prior))
         if hints:
             parts.append("Supervisor guidance (follow it):\n" + "\n".join(f"- {h}" for h in hints))
         if repair:
@@ -105,9 +110,9 @@ class ResearchLoop:
             time.sleep(1)
 
     def _over_budget(self) -> bool:
-        spent = self.j.state.get("usage", {}).get("cost_usd", 0)
+        spent = self.j.state.get("usage", {}).get("cost_usd", 0) - self._start_cost
         if self.cfg.max_cost is not None and spent >= self.cfg.max_cost:
-            self.j.emit("control", f"Budget reached: ${spent:.2f} of ${self.cfg.max_cost:.2f}")
+            self.j.emit("control", f"Spend limit reached: ${spent:.2f} of ${self.cfg.max_cost:.2f} this launch")
             return True
         return False
 
@@ -115,6 +120,7 @@ class ResearchLoop:
     def run(self) -> None:
         j = self.j
         start = j.state["iteration"]
+        self._start_cost = j.state.get("usage", {}).get("cost_usd", 0)
         j.update(status="running", max_iterations=start + self.cfg.iterations, model=getattr(self.agent, "model", "?"),
                  dataset=self.ds.describe(), max_cost=self.cfg.max_cost)
         j.emit("session", {"dataset": self.ds.describe(), "model": j.state["model"]})
