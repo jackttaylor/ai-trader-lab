@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader Lab // Settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/landing.css">
+<script src="/static/theme.js"></script>
+<style>
+  main.settings { grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); max-width: 1500px; margin: 0 auto; }
+  .opts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .opts label { border: 1px solid var(--border-hi); padding: 6px 10px; cursor: pointer; border-radius: 8px; font-size: 12px; color: var(--text-primary); text-transform: none; letter-spacing: 0; }
+  .opts label:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .opts input { display: none; }
+  .row { display: grid; grid-template-columns: 200px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row > span { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); font-family: var(--mono); }
+  .row small { display: block; text-transform: none; letter-spacing: 0; color: var(--dim); font-size: 10.5px; margin-top: 2px; font-family: inherit; }
+  .swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .swatches label { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+  .swatches i { display: block; height: 46px; border-radius: 6px; border: 1px solid var(--border-hi); }
+  .sw-graphite { background: linear-gradient(135deg, #000 0 35%, #1c1c1e 35% 75%, #0a84ff 75%); }
+  .sw-glass { background: radial-gradient(circle at 20% 10%, rgba(10,132,255,.6), transparent 60%), radial-gradient(circle at 90% 30%, rgba(48,209,88,.5), transparent 60%), #05070a; }
+  .sw-field { background: linear-gradient(135deg, #f2f2f7 0 35%, #fff 35% 75%, #007aff 75%); }
+  .sw-osint { background: linear-gradient(135deg, #000 0 60%, #19e68c 60%); }
+  .bar { position: sticky; bottom: 0; display: flex; gap: 10px; justify-content: flex-end; align-items: center; padding: 10px 16px; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); border-top: 1px solid var(--border); }
+  .bar button { width: auto; min-width: 160px; margin: 0; }
+  #saved { color: var(--up); font-size: 11px; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/">◂ LAUNCHER</a>
+  <div class="brand"><span class="logo">◉</span> AI TRADER LAB <span class="dim">// SETTINGS</span></div>
+  <div class="status"></div>
+  <a class="back" id="to-dash" href="/dashboard">DASHBOARD ▸</a>
+</header>
+
+<form id="sf">
+<main class="settings">
+  <section class="col">
+    <div class="card">
+      <h2><span>[C-01] Appearance</span><span class="tag">PREVIEWS LIVE</span></h2>
+      <div class="row" style="grid-template-columns: 1fr"><div class="opts swatches">
+        <label><input type="radio" name="theme" value="graphite"><i class="sw-graphite"></i>Graphite</label>
+        <label><input type="radio" name="theme" value="glass"><i class="sw-glass"></i>Glass</label>
+        <label><input type="radio" name="theme" value="field"><i class="sw-field"></i>Field (light)</label>
+        <label><input type="radio" name="theme" value="osint"><i class="sw-osint"></i>OSINT</label>
+      </div></div>
+      <div class="row"><span>Density<small>Compact fits more on screen</small></span>
+        <div class="opts"><label><input type="radio" name="density" value="comfortable">Comfortable</label><label><input type="radio" name="density" value="compact">Compact</label></div></div>
+      <div class="row"><span>Text size</span>
+        <div class="opts"><label><input type="radio" name="font_scale" value="0.9">90%</label><label><input type="radio" name="font_scale" value="1">100%</label><label><input type="radio" name="font_scale" value="1.1">110%</label><label><input type="radio" name="font_scale" value="1.25">125%</label></div></div>
+      <div class="row"><span>Clock</span>
+        <div class="opts"><label><input type="radio" name="clock" value="local">Local time</label><label><input type="radio" name="clock" value="utc">UTC</label></div></div>
+    </div>
+
+    <div class="card">
+      <h2><span>[C-02] Charts &amp; dashboard</span></h2>
+      <div class="row"><span>Trade marker labels<small>Auto hides them when crowded</small></span>
+        <div class="opts"><label><input type="radio" name="marker_labels" value="auto">Auto</label><label><input type="radio" name="marker_labels" value="always">Always</label><label><input type="radio" name="marker_labels" value="never">Never</label></div></div>
+      <div class="row"><span>Price scale</span>
+        <div class="opts"><label><input type="radio" name="log_scale" value="false">Linear</label><label><input type="radio" name="log_scale" value="true">Logarithmic</label></div></div>
+      <div class="row"><span>Buy &amp; hold line</span>
+        <div class="opts"><label><input type="radio" name="show_buy_hold" value="true">Show</label><label><input type="radio" name="show_buy_hold" value="false">Hide</label></div></div>
+      <div class="row"><span>Follow new runs<small>Jump to each run as it finishes</small></span>
+        <div class="opts"><label><input type="radio" name="follow_latest" value="true">On</label><label><input type="radio" name="follow_latest" value="false">Off</label></div></div>
+    </div>
+
+    <div class="card">
+      <h2><span>[C-03] App</span><span class="tag">APPLIES NEXT START</span></h2>
+      <div class="row"><span>Open browser automatically<small>When you run python -m trader run</small></span>
+        <div class="opts"><label><input type="radio" name="auto_open_browser" value="true">Yes</label><label><input type="radio" name="auto_open_browser" value="false">No</label></div></div>
+      <div class="row"><span>Port<small>Address becomes http://127.0.0.1:PORT</small></span><input name="port" type="number" min="1024" max="65535"></div>
+    </div>
+  </section>
+
+  <section class="col">
+    <div class="card">
+      <h2><span>[C-04] Launcher defaults</span><span class="tag">PRE-FILLS THE LAUNCHER</span></h2>
+      <div class="fields">
+        <label>Ticker / source <input name="l_data"></label>
+        <label>Start date <input name="l_start" type="date"></label>
+        <label>End date <input name="l_end" type="date"><small>Blank = today</small></label>
+        <label>Bar interval <select name="l_interval"><option>1d</option><option>1wk</option><option>1h</option><option>30m</option><option>15m</option></select></label>
+        <label>Out-of-sample share <input name="l_oos" type="number" step="0.05" min="0.1" max="0.6"></label>
+        <label>Model
+          <select name="l_model">
+            <option value="claude-sonnet-5-5">Sonnet 5.5 · $2 / $10 per M</option>
+            <option value="claude-opus-5-5">Opus 5.5 · $4 / $20 per M</option>
+            <option value="claude-haiku-5-5">Haiku 5.5 · $0.10 / $0.50 per M</option>
+            <option value="claude-fable-5-2">Fable 5.2 · $8 / $40 per M</option>
+          </select></label>
+        <label>Thinking effort <select name="l_effort"><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select></label>
+        <label>Output cap per call <input name="l_max_tokens" type="number" min="4000" max="64000" step="1000"></label>
+        <label>History sent (runs) <input name="l_history_window" type="number" min="3" max="50"></label>
+        <label>Code repair attempts <input name="l_repair_attempts" type="number" min="0" max="3"></label>
+        <label>Iterations <input name="l_iterations" type="number" min="1" max="500"></label>
+        <label>Spend limit (USD) <input name="l_max_cost" type="number" min="0" step="0.5"><small>Blank = no limit</small></label>
+        <label>Starting cash <input name="l_cash" type="number" min="1000" step="1000"></label>
+        <label>Commission per trade <input name="l_commission" type="number" min="0" max="0.02" step="0.0005"></label>
+      </div>
+    </div>
+  </section>
+</main>
+<div class="bar">
+  <span id="saved"></span>
+  <button type="button" id="reset" class="secondary">RESET TO DEFAULTS</button>
+  <button type="submit" class="go">SAVE SETTINGS</button>
+</div>
+</form>
+<footer><span class="ok-dot">●</span> <span id="clock"></span> · Settings are saved to settings.json in the folder you run the app from.</footer>
+<script src="/static/settings.js"></script>
+</body>
+</html>

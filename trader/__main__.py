@@ -44,7 +44,17 @@ def _wait_forever(msg: str):
         pass
 
 
+def _apply_site_settings(a):
+    from . import settings as site_settings
+    st = site_settings.load()
+    if a.port is None:
+        a.port = int(st["port"])
+    if not st["auto_open_browser"]:
+        a.no_browser = True
+
+
 def cmd_run(a):
+    _apply_site_settings(a)
     scripted = any(v is not None for v in (a.data, a.iterations, a.resume)) or a.mock
     if not scripted:
         # launcher mode: everything is chosen on the landing page
@@ -70,6 +80,7 @@ def cmd_run(a):
 
 
 def cmd_watch(a):
+    _apply_site_settings(a)
     session = Path(a.session).name if a.session else (latest_session(RUNS) or Path("")).name
     if not session:
         raise SystemExit("No sessions found in runs/")
@@ -84,7 +95,7 @@ def main():
     w = sub.add_parser("watch", help="open the dashboard for a session")
     for s in (r, w):
         s.add_argument("--host", default="127.0.0.1")
-        s.add_argument("--port", type=int, default=8765)
+        s.add_argument("--port", type=int, help="default from Settings (8765)")
         s.add_argument("--no-browser", action="store_true")
     r.add_argument("--data", help="ticker (yfinance), builtin:GOOG|EURUSD|BTCUSD, or csv:path")
     r.add_argument("--start"); r.add_argument("--end"); r.add_argument("--interval", default="1d")

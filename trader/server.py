@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import settings as site_settings
 from .agent import PRICES
 from .journal import Journal, latest_session
 from .sessions import Runner, SessionSpec, all_results, list_sessions, oos_equity, session_path
@@ -77,6 +78,18 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
     @app.get("/")
     def landing():
         return FileResponse(STATIC / "landing.html")
+
+    @app.get("/settings")
+    def settings_page():
+        return FileResponse(STATIC / "settings.html")
+
+    @app.get("/api/settings")
+    def get_settings():
+        return {"settings": site_settings.load(), "defaults": site_settings.DEFAULTS}
+
+    @app.put("/api/settings")
+    def put_settings(body: dict):
+        return {"settings": site_settings.save(body)}
 
     @app.get("/dashboard")
     def dashboard():

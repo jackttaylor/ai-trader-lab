@@ -190,3 +190,15 @@ th { white-space: nowrap; }
 .kpis, .controls { flex-shrink: 0; }
 @media (max-width: 1250px) { header { flex-wrap: wrap; row-gap: 6px; } #phase { max-width: 40vw; } }
 .verdict { display: inline-block; white-space: nowrap; overflow-wrap: normal; }
+
+/* compact density */
+[data-density=compact] main { gap: 6px; padding: 6px; }
+[data-density=compact] .col { gap: 6px; }
+[data-density=compact] .card { padding: 6px 8px; }
+[data-density=compact] .card h2 { margin: -6px -8px 6px; padding: 4px 8px; }
+[data-density=compact] th, [data-density=compact] td { padding: 2px 5px; }
+[data-density=compact] .chart { height: 280px; }
+[data-density=compact] .chart.small { height: 160px; }
+[data-density=compact] header { padding: 5px 12px; }
+button.secondary { width: 100%; margin-top: 6px; background: none; border-color: var(--border-hi); color: var(--text-secondary); }
+.controls .back { display: inline-flex; align-items: center; }

@@ -113,8 +113,7 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-const tick = () => ($("#clock").textContent = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC");
-tick(); setInterval(tick, 1000);
+window.siteClock($("#clock"));
 modeHint(); refresh(); setInterval(refresh, 5000);
 
 /* ---------- overview visuals ---------- */
@@ -237,3 +236,29 @@ async function refreshOverview() {
 }
 refreshOverview(); setInterval(refreshOverview, 10000);
 window.addEventListener("resize", () => { lastOverview = ""; refreshOverview(); });
+
+/* ---------- launcher defaults from Settings ---------- */
+const LAUNCH_FIELDS = ["data", "start", "end", "interval", "oos", "model", "effort", "max_tokens", "history_window",
+  "repair_attempts", "iterations", "max_cost", "cash", "commission"];
+let defaultsApplied = false, userEdited = false;
+form.addEventListener("input", () => (userEdited = true));
+function applyLaunchDefaults(set) {
+  if (defaultsApplied || userEdited) return;
+  defaultsApplied = true;
+  const L = set.launch || {};
+  for (const k of LAUNCH_FIELDS) if (L[k] !== undefined && form[k]) form[k].value = L[k] ?? "";
+  estimate();
+  if (eqChart) { const g = GRID(); eqChart.applyOptions({ layout: { background: { color: cssv("--bg") }, textColor: cssv("--text-secondary") }, grid: { vertLines: { color: g }, horzLines: { color: g } } }); }
+  lastOverview = ""; refreshOverview();
+}
+window.addEventListener("site-settings", (e) => applyLaunchDefaults(e.detail));
+if (window.SITE_LOADED) applyLaunchDefaults(window.SITE);
+$("#save-defaults").addEventListener("click", async () => {
+  const launch = {};
+  for (const k of LAUNCH_FIELDS) launch[k] = form[k].type === "number" ? (form[k].value === "" ? null : Number(form[k].value)) : form[k].value;
+  const r = await fetch("/api/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ launch }) });
+  const { settings } = await r.json();
+  localStorage.setItem("site-settings", JSON.stringify(settings));
+  $("#save-defaults").textContent = "✓ SAVED AS DEFAULTS";
+  setTimeout(() => ($("#save-defaults").textContent = "SAVE THESE AS MY DEFAULTS"), 2000);
+});

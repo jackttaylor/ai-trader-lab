@@ -23,6 +23,13 @@ Everything is written to `runs/<session>/` (`state.json`, `events.jsonl`, one fo
 iteration with `strategy.py`, `result.json`, `report.html`, `review.json`), so you can
 inspect it with or without the dashboard.
 
+## Settings
+
+Open **⚙ SETTINGS** from the launcher or dashboard header (or http://127.0.0.1:8765/settings) to change the
+theme (Graphite, Glass, Field light, OSINT), density, text size, clock (local/UTC), chart options
+(trade-marker labels, log price scale, buy & hold line, follow new runs), auto-open browser, port, and the
+defaults the launcher form starts with. They're saved to `settings.json` in the folder you run from.
+
 ## Dashboard
 
 | Panel | What you see |

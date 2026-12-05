@@ -72,7 +72,8 @@ function buildEpisodes(trades) {
 
 function buildMarkers(trades) {
   const eps = buildEpisodes(trades);
-  const dense = eps.length > 60;
+  const mode = window.SITE?.marker_labels || "auto";
+  const dense = mode === "never" || (mode === "auto" && eps.length > 60);
   const m = [];
   for (const e of eps) {
     m.push({ time: e.entry, position: e.long ? "belowBar" : "aboveBar", color: css("--series-1"),
@@ -123,7 +124,8 @@ async function loadState() {
   $("#sys-line").textContent = state.status === "running" ? "AGENT ONLINE · ALL SYSTEMS OPERATIONAL" : `AGENT ${String(state.status || "offline").toUpperCase()}`;
   renderCurrent(); renderHistory(); renderLessons(); renderRunLog();
   const last = state.iterations?.at(-1);
-  if (!pinned && last && last.n !== selected) selectIteration(last.n);
+  const follow = window.SITE?.follow_latest !== false;
+  if (last && (selected === null || (follow && !pinned && last.n !== selected))) selectIteration(last.n);
 }
 
 function renderCurrent() {
@@ -259,7 +261,21 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   b.classList.add("active"); $(`#tab-${b.dataset.tab}`).classList.add("active");
 }));
 
-const tick = () => ($("#clock").textContent = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC");
-tick(); setInterval(tick, 1000);
+window.siteClock($("#clock"));
 loadState().then(connect);
 setInterval(loadState, 10000);
+
+/* ---------- site settings that affect charts ---------- */
+function applyChartSettings() {
+  const S = window.SITE || {};
+  const mode = S.log_scale ? LC.PriceScaleMode.Logarithmic : LC.PriceScaleMode.Normal;
+  priceChart.priceScale("right").applyOptions({ mode });
+  equityChart.priceScale("right").applyOptions({ mode });
+  buyHold.applyOptions({ visible: S.show_buy_hold !== false });
+  const bhLegend = document.querySelector("#equity-legend .swatch.bh")?.parentElement;
+  if (bhLegend) bhLegend.style.display = S.show_buy_hold === false ? "none" : "";
+  for (const [c, opts] of [[priceChart, chartOpts()], [equityChart, chartOpts()]]) c.applyOptions({ layout: opts.layout, grid: opts.grid });
+  if (selected !== null) selectIteration(selected);
+}
+window.addEventListener("site-settings", applyChartSettings);
+applyChartSettings();
