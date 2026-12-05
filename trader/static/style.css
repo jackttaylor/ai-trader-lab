@@ -175,3 +175,16 @@ footer a { color: var(--text-secondary); }
 
 .back { font-size: 10px; letter-spacing: .12em; color: var(--text-secondary); border: 1px solid var(--border-hi); padding: 3px 8px; }
 .back:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
+
+/* keep every panel's content inside the panel */
+.col > *, .viz-row > *, main > * { min-width: 0; }
+.card { min-width: 0; max-width: 100%; }
+.tscroll, .tab { overflow-x: auto; max-width: 100%; }
+.tscroll table, .tab table { min-width: 100%; }
+td, th { overflow-wrap: anywhere; }
+th { white-space: nowrap; }
+.num { white-space: nowrap; }
+.chart { overflow: hidden; }
+.legend { flex-wrap: wrap; row-gap: 2px; }
+.kpis, .controls { flex-shrink: 0; }
+@media (max-width: 1250px) { header { flex-wrap: wrap; row-gap: 6px; } #phase { max-width: 40vw; } }
