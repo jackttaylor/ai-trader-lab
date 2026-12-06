@@ -319,7 +319,8 @@ async function renderValidation(summary, n) {
   const el = $("#tab-validation");
   $("#tab-grade").innerHTML = gradeBadge(summary);
   const running = state?.phase === "validating" && (state.phase_detail || "").startsWith(`#${n} `);
-  const btn = `<button class="run-val" ${running ? "disabled" : ""}>${running ? "VALIDATING…" : summary ? "↻ RE-RUN VALIDATION" : "▶ RUN VALIDATION"}</button>`;
+  const btn = `<span class="val-btns"><button class="run-val" ${running ? "disabled" : ""}>${running ? "VALIDATING…" : summary ? "↻ RE-RUN VALIDATION" : "▶ RUN VALIDATION"}</button>`
+    + `<button class="run-val secondary paper-btn" title="Follow this strategy on live prices with fake money">◎ PAPER TRADE</button></span>`;
   let v = null;
   try { const r = await fetch(`/api/iterations/${n}` + qs()); v = (await r.json()).validation; } catch (e) {}
   if (!v) {
@@ -358,6 +359,14 @@ async function renderValidation(summary, n) {
     const r = await fetch(`/api/validate/${n}` + qs(), { method: "POST" });
     if (!r.ok) { const j = await r.json(); alertFlash(j.detail || "Could not start validation"); e.target.disabled = false; }
     scheduleState();
+  });
+  el.querySelector(".paper-btn")?.addEventListener("click", async (e) => {
+    e.target.disabled = true; e.target.textContent = "STARTING…";
+    const r = await fetch("/api/paper", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session: state?.session_id || SESSION, n }) });
+    const j = await r.json();
+    if (!r.ok) { alertFlash(j.detail || "Could not start paper trading"); e.target.disabled = false; e.target.textContent = "◎ PAPER TRADE"; return; }
+    location.href = `/paper?id=${encodeURIComponent(j.id)}`;
   });
 }
 

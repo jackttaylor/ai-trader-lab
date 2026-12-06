@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader Lab // Paper desk</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/landing.css">
+<script src="/static/theme.js"></script>
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<style>
+  main.paper { grid-template-columns: minmax(380px, 520px) minmax(0, 1fr); }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+  .tile { border: 1px solid var(--border); padding: 7px 9px; min-width: 0; }
+  .tile span { display: block; font-size: 9px; letter-spacing: .14em; color: var(--dim); font-family: var(--mono); text-transform: uppercase; }
+  .tile b { display: block; font-family: var(--mono); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #accounts tbody tr { cursor: pointer; }
+  #accounts tbody tr.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .acts { display: flex; gap: 8px; align-items: center; }
+  .acts button { width: auto; margin: 0; min-width: 110px; }
+  .mode { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; border: 1px solid var(--border-hi); padding: 0 6px; border-radius: 6px; color: var(--text-secondary); }
+  .mode.live { border-color: var(--up); color: var(--up); }
+  #pick tbody tr { cursor: pointer; }
+  #pick tbody tr.sel { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .tile b > span { font: inherit; letter-spacing: 0; }
+  #accounts td:nth-child(3) { white-space: nowrap; }
+  .acts button { border: 1px solid var(--border-hi); border-radius: 8px; padding: 6px 12px; }
+  .acts button:disabled { opacity: .4; }
+  .err { color: var(--down); font-size: 11px; margin: 4px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/">◂ LAUNCHER</a>
+  <div class="brand"><span class="logo">◉</span> AI TRADER LAB <span class="dim">// PAPER DESK</span></div>
+  <div class="status"><span class="pill">FAKE MONEY</span></div>
+  <a class="back" href="/dashboard">DASHBOARD ▸</a>
+  <div class="kpis">
+    <div class="kpi"><span class="label">RUNNING</span><span id="k-running" class="value">–</span></div>
+    <div class="kpi"><span class="label">PAPER EQUITY</span><span id="k-equity" class="value">–</span></div>
+    <div class="kpi"><span class="label">TOTAL P&amp;L</span><span id="k-pnl" class="value">–</span></div>
+  </div>
+</header>
+
+<main class="paper">
+  <section class="col">
+    <div class="card">
+      <h2><span>[P-01] Accounts</span><span class="tag" id="acc-count"></span></h2>
+      <div class="tscroll"><table id="accounts">
+        <thead><tr><th>Strategy</th><th>Symbol</th><th>Status</th><th class="num">Return %</th><th class="num">B&amp;H %</th><th class="num">Expo</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="muted" id="acc-empty">No paper accounts yet. Pick a strategy below, or press ◎ PAPER TRADE on any run in the dashboard.</p>
+    </div>
+
+    <div class="card">
+      <h2><span>[P-04] Start paper trading</span><span class="tag">NO API COST</span></h2>
+      <div class="tscroll" style="max-height: 260px"><table id="pick">
+        <thead><tr><th>Strategy</th><th>Data</th><th class="num">OOS Sharpe</th><th>Grade</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <form id="start" class="fields" style="margin-top: 8px">
+        <label>Symbol <input name="symbol" placeholder="Same as the session"><small>Yahoo ticker. builtin: data replays the holdout instead</small></label>
+        <label>Starting cash <input name="cash" type="number" min="100" step="100"></label>
+        <label>Check price every (s) <input name="poll" type="number" min="0" placeholder="auto"><small>Blank = auto from the bar interval</small></label>
+        <button class="go" type="submit" disabled id="start-btn">◎ START PAPER TRADING</button>
+      </form>
+      <p class="err" id="start-err"></p>
+    </div>
+  </section>
+
+  <section class="col">
+    <div class="card">
+      <h2><span>[P-02] <span id="d-title">Select an account</span></span><span class="tag" id="d-tag"></span></h2>
+      <div class="tiles">
+        <div class="tile"><span>Equity</span><b id="t-equity">–</b></div>
+        <div class="tile"><span>Return</span><b id="t-ret">–</b></div>
+        <div class="tile"><span>vs buy &amp; hold</span><b id="t-vs">–</b></div>
+        <div class="tile"><span>Exposure</span><b id="t-expo">–</b></div>
+        <div class="tile"><span>Last price</span><b id="t-price">–</b></div>
+        <div class="tile"><span>Fills</span><b id="t-fills">–</b></div>
+      </div>
+      <div class="legend"><span><i class="swatch strat"></i>PAPER EQUITY</span><span><i class="swatch bh"></i>BUY &amp; HOLD</span><span id="d-meta" class="muted"></span></div>
+      <p class="err" id="d-err"></p>
+      <div id="eq" class="chart"></div>
+      <div class="acts" style="margin-top: 8px">
+        <button id="stop" class="secondary" disabled>■ STOP</button>
+        <button id="resume" class="secondary" disabled>▶ RESUME</button>
+        <a id="d-dash" class="muted" href="#"></a>
+      </div>
+    </div>
+    <div class="card">
+      <h2><span>[P-03] Fills // simulated, after spread + slippage + commission</span></h2>
+      <div class="tscroll" style="max-height: 320px"><table id="fills">
+        <thead><tr><th>Bar</th><th>Side</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Fee</th><th class="num">Target expo</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </div>
+  </section>
+</main>
+<footer><span class="ok-dot">●</span> <span id="clock"></span> · Paper trading with fake money. Prices from Yahoo Finance can be delayed. Nothing is sent to a broker. Accounts keep running while this app is open.</footer>
+<script src="/static/paper.js"></script>
+</body>
+</html>

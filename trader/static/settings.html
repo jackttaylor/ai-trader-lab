@@ -75,6 +75,12 @@
         <div class="opts"><label><input type="radio" name="auto_open_browser" value="true">Yes</label><label><input type="radio" name="auto_open_browser" value="false">No</label></div></div>
       <div class="row"><span>Port<small>Address becomes http://127.0.0.1:PORT</small></span><input name="port" type="number" min="1024" max="65535"></div>
     </div>
+
+    <div class="card">
+      <h2><span>[C-05] Paper trading</span><span class="tag">FAKE MONEY</span></h2>
+      <div class="row"><span>Starting cash<small>Per paper account</small></span><input name="paper_cash" type="number" min="100" step="100"></div>
+      <div class="row"><span>Price check every (s)<small>0 = auto: 15 min on daily bars, 10 min hourly, 2 min on 5m</small></span><input name="paper_poll_seconds" type="number" min="0" max="86400"></div>
+    </div>
   </section>
 
   <section class="col">

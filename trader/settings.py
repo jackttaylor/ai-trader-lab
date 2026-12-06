@@ -21,6 +21,9 @@ DEFAULTS: dict = {
     # server / CLI
     "auto_open_browser": True,
     "port": 8765,
+    # paper trading
+    "paper_cash": 10000,
+    "paper_poll_seconds": 0,      # 0 = auto from the bar interval (1d: 15 min, 1h: 10 min, 5m: 2 min)
     # launcher defaults
     "launch": {
         "data": "SPY", "start": "2005-01-01", "end": "", "interval": "1d", "oos": 0.3,

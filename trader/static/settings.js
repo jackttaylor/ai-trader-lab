@@ -11,6 +11,8 @@ function fill(s) {
     sf.querySelectorAll(`[name=${k}]`).forEach((r) => (r.checked = r.value === v || (k === "font_scale" && Number(r.value) === Number(v))));
   }
   sf.port.value = s.port;
+  sf.paper_cash.value = s.paper_cash ?? 10000;
+  sf.paper_poll_seconds.value = s.paper_poll_seconds ?? 0;
   for (const [k, v] of Object.entries(s.launch || {})) { const el = sf[`l_${k}`]; if (el) el.value = v ?? ""; }
 }
 
@@ -22,6 +24,8 @@ function read() {
     out[k] = BOOL.includes(k) ? r.value === "true" : k === "font_scale" ? Number(r.value) : r.value;
   }
   out.port = Number(sf.port.value) || 8765;
+  out.paper_cash = Number(sf.paper_cash.value) || 10000;
+  out.paper_poll_seconds = Number(sf.paper_poll_seconds.value) || 0;
   out.launch = {};
   for (const k of Object.keys(defaults.launch)) {
     const el = sf[`l_${k}`];

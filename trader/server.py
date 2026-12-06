@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from . import settings as site_settings
 from .agent import PRICES
 from .journal import Journal, latest_session
+from .paper import PaperManager
 from .sessions import Runner, SessionSpec, all_results, list_sessions, oos_equity, session_path
 
 STATIC = Path(__file__).parent / "static"
@@ -25,6 +26,14 @@ class ControlIn(BaseModel):
 
 class HintIn(BaseModel):
     text: str
+
+
+class PaperIn(BaseModel):
+    session: str
+    n: int
+    symbol: str | None = None
+    cash: float = 10_000
+    poll_seconds: int | None = None
 
 
 class StartIn(BaseModel):
@@ -68,6 +77,15 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     runner = runner or Runner(runs_root)
     app.state.runner = runner
+    paper = PaperManager(runs_root)
+    app.state.paper = paper
+
+    @app.on_event("startup")
+    def _resume_paper():
+        try:
+            paper.resume_all()
+        except Exception:
+            pass
 
     def sdir(session: str | None) -> Path:
         if session:
@@ -146,7 +164,7 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
     @app.get("/api/state")
     def state(session: str | None = None):
         p = sdir(session) / "state.json"
-        return JSONResponse(_read_json(p) if p.exists() else {"status": "waiting"})
+        return JSONResponse({**(_read_json(p) if p.exists() else {"status": "waiting"}), "session_id": p.parent.name})
 
     @app.get("/api/iterations/{n}")
     def iteration(n: int, session: str | None = None):
@@ -222,5 +240,44 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
         j.write_control(hints=hints)
         j.emit("hint_queued", h.text.strip()[:1000])
         return {"queued": len(hints)}
+
+    # ---- paper trading ---------------------------------------------------
+    @app.get("/paper")
+    def paper_page():
+        return FileResponse(STATIC / "paper.html")
+
+    @app.get("/api/paper")
+    def paper_list():
+        return {"accounts": paper.list()}
+
+    @app.get("/api/paper/{pid}")
+    def paper_detail(pid: str):
+        try:
+            return paper.detail(pid)
+        except ValueError as e:
+            raise HTTPException(404, str(e))
+
+    @app.post("/api/paper")
+    def paper_start(body: PaperIn):
+        cfg = site_settings.load()
+        try:
+            pid = paper.start(body.session, body.n, body.symbol or None, body.cash or cfg.get("paper_cash", 10_000),
+                              body.poll_seconds or cfg.get("paper_poll_seconds") or None)
+        except Exception as e:
+            raise HTTPException(400, f"{type(e).__name__}: {e}")
+        return {"id": pid}
+
+    @app.post("/api/paper/{pid}/{action}")
+    def paper_control(pid: str, action: str):
+        try:
+            if action == "stop":
+                paper.stop(pid)
+            elif action == "resume":
+                paper.resume(pid)
+            else:
+                raise HTTPException(400, "unknown action")
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"ok": True}
 
     return app

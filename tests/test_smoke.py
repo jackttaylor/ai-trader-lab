@@ -59,3 +59,23 @@ def test_abides_optional():
         pytest.skip("ABIDES not installed")
     bars = abides_sim.simulate(seed=3, end_time="10:30:00")
     assert len(bars) > 30 and bars.Close.gt(0).all() and "median_spread_bps" in bars.attrs
+
+
+def test_paper_replay(tmp_path):
+    import time
+    from trader.paper import PaperManager
+    from trader.sessions import SessionSpec, prepare
+    path, loop = prepare(tmp_path, SessionSpec(data="builtin:GOOG", iterations=1, mock=True, validate_top=0))
+    loop.agent.delay = 0
+    loop.run()
+    m = PaperManager(tmp_path)
+    pid = m.start(path.name, 1, cash=10_000, poll_seconds=1)
+    for _ in range(60):
+        d = m.detail(pid)
+        if len(d["equity_curve"]) >= 3:
+            break
+        time.sleep(1)
+    m.stop(pid)
+    d = m.detail(pid)
+    assert d["mode"] == "replay" and d["error"] is None and len(d["equity_curve"]) >= 3
+    assert d["status"] == "stopped" and abs(d["equity"] - (d["cash"] + d["qty"] * d["last_price"])) < 0.05

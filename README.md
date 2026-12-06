@@ -153,6 +153,21 @@ The lab ships a small stand-in for the one pomegranate function ABIDES uses, and
 time-unit change. Needs Git on PATH. The first validation simulates the days (about 45s), and later
 ones reuse `data_cache/abides_v1_seed7.pkl`. Without ABIDES, the synthetic stress tests still run.
 
+## Paper trading (fake money)
+
+Open **◎ PAPER** from the launcher, or press **◎ PAPER TRADE** on any run in the dashboard. A paper
+account follows that strategy with its fitted params frozen:
+
+- Each check pulls recent bars from Yahoo, asks the strategy (in a subprocess) what exposure it wants
+  now, and moves the fake account toward it. Fills pay the session's spread, slippage and commission.
+- It checks every 15 min on daily bars, 10 min on hourly and 2 min on 5m. Change this per account or
+  in Settings. Equity, buy & hold, exposure and every fill show live on the Paper desk.
+- Accounts keep running while `python -m trader run` is open, and resume when you start it again.
+- Strategies built on `builtin:` or `csv:` data have no live feed, so they **replay** the hidden
+  holdout period one bar per second instead. Type a Yahoo ticker in Symbol to run them live.
+- Yahoo prices can be delayed about 15 minutes, and daily bars use today's price so far. Nothing is
+  ever sent to a broker.
+
 ## Safety notes
 
 - Strategy code is written by the model. It's checked against an import/name allowlist and run in a
