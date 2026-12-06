@@ -123,7 +123,35 @@ Useful flags: `--data builtin:GOOG|builtin:EURUSD|csv:path|TICKER`,
 - Parameters are only ever fitted on the in-sample segment. The out-of-sample segment is never seen during optimisation.
 - The leaderboard ranks by **out-of-sample Sharpe**, and strategies with fewer than 8 OOS trades are left unranked.
 - Claude is told to compare against buy & hold and to flag a large IS/OOS gap as overfitting.
-- Running many iterations on the same OOS window is still a form of selection bias. Before trusting a winner, re-test it on a fresh period or another asset (see PLAN.md).
+- Running many iterations on the same OOS window is a form of selection bias, so the most recent
+  15% of the data (`--holdout 0.15`) is a **final holdout** the agent never sees.
+- At the end of a session the top `--validate-top 3` strategies are validated (or press **Validate** on any
+  iteration). Each gets a grade, A to F, from six checks:
+  1. **Holdout**: Sharpe on the hidden period, params frozen.
+  2. **Walk-forward**: re-optimise on expanding windows (`--wf-windows 5`), scored on the share of positive windows.
+  3. **Other markets**: same params on `--assets SPY,QQQ,GLD,ISF.L,EEM`.
+  4. **Costs**: every run pays `--spread-bps 2` and `--slippage-bps 2`; the check reruns at 2x and 4x.
+  5. **Robustness**: params nudged ±10/20% and randomly; share of variants that stay profitable.
+  6. **Stress**: synthetic crash, high volatility, bear market and thin liquidity, plus ABIDES days (below).
+- The agent sees validation results (never holdout numbers) and is asked to build on what survives.
+
+## ABIDES stress tests (optional)
+
+[ABIDES](https://github.com/jpmorganchase/abides-jpmc-public) simulates a full limit order book with
+noise, value, momentum and market-maker agents. When it's installed, stress validation adds three
+simulated trading days: a normal day, a shock day (large jumps in fundamental value), and a thin day
+(few traders, slow market maker, backtested at a 25bp spread). Install it in your venv:
+
+```
+pip install --no-deps "git+https://github.com/jpmorganchase/abides-jpmc-public#subdirectory=abides-core"
+pip install --no-deps "git+https://github.com/jpmorganchase/abides-jpmc-public#subdirectory=abides-markets"
+pip install coloredlogs scipy
+```
+
+`--no-deps` skips ABIDES' old pins, such as `pomegranate<1.0`, which won't build on recent Python.
+The lab ships a small stand-in for the one pomegranate function ABIDES uses, and patches a pandas
+time-unit change. Needs Git on PATH. The first validation simulates the days (about 45s), and later
+ones reuse `data_cache/abides_v1_seed7.pkl`. Without ABIDES, the synthetic stress tests still run.
 
 ## Safety notes
 
@@ -154,4 +182,4 @@ tests/                pytest smoke tests (no API key needed)
 [backtesting.py](https://github.com/kernc/backtesting.py) (AGPL-3.0),
 [QuantStats](https://github.com/ranaroussi/quantstats) (Apache-2.0),
 [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache-2.0, attribution in the dashboard footer),
-[ABIDES](https://github.com/jpmorganchase/abides-jpmc-public) (planned, see PLAN.md).
+[ABIDES](https://github.com/jpmorganchase/abides-jpmc-public) (BSD-3-Clause).

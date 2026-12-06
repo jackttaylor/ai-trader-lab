@@ -48,7 +48,8 @@ def seg_metrics(stats, close: pd.Series, start=None, end=None) -> dict:
     daily = eq.resample("1D").last().dropna()
     r = daily.pct_change().dropna()
     ppy = _ppy(eq.index)
-    sharpe = r.mean() / r.std() * math.sqrt(ppy) if r.std() > 0 else 0.0
+    # a single simulated day has no daily returns to annualise: report no Sharpe rather than a fake 0
+    sharpe = (r.mean() / r.std() * math.sqrt(ppy) if r.std() > 0 else 0.0) if len(r) >= 3 else None
     dd = (eq / eq.cummax() - 1).min() * 100
     tr = stats._trades
     if len(tr):
@@ -254,12 +255,18 @@ def check_stress(c: Ctx) -> dict:
         out["scenarios"].append({"scenario": "thin_liquidity", "error": str(e)[:150]})
     ab = abides_scenarios()
     if ab:
+        from trader.abides_sim import THIN_COSTS
         out["engine"] = "synthetic + ABIDES"
         for name, df in ab.items():
+            label, kw = f"abides_{name}", {}
+            if name == "thin_liquidity":
+                kw = {"spread_bps": max(THIN_COSTS["spread_bps"], df.attrs.get("median_spread_bps", 0)),
+                      "slippage_bps": THIN_COSTS["slippage_bps"]}
+                label += f" ({kw['spread_bps']:.0f}bp spread)"
             try:
-                out["scenarios"].append({"scenario": f"abides_{name}", **seg_metrics(c.run(df), df.Close)})
+                out["scenarios"].append({"scenario": label, **seg_metrics(c.run(df, **kw), df.Close)})
             except Exception as e:
-                out["scenarios"].append({"scenario": f"abides_{name}", "error": str(e)[:150]})
+                out["scenarios"].append({"scenario": label, "error": str(e)[:150]})
     else:
         out["note"] = "ABIDES not installed; see README to enable simulated-market stress tests."
     return out

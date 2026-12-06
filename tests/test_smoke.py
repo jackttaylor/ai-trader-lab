@@ -50,3 +50,12 @@ def test_validation_suite(tmp_path):
     v = validated[0]["validation"]
     assert v["grade"] in "ABCDF" and v["holdout_sharpe"] is not None and v["wf"]
     assert len(loop.ds.holdout) > 0 and len(loop.ds.full) == len(loop.ds.df) + len(loop.ds.holdout)
+
+
+def test_abides_optional():
+    import pytest
+    from trader import abides_sim
+    if not abides_sim.available():
+        pytest.skip("ABIDES not installed")
+    bars = abides_sim.simulate(seed=3, end_time="10:30:00")
+    assert len(bars) > 30 and bars.Close.gt(0).all() and "median_spread_bps" in bars.attrs
