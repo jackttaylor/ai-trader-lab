@@ -5,3 +5,4 @@ runs/
 data_cache/
 .env
 settings.json
+log/

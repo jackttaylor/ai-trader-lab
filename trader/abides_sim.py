@@ -59,9 +59,16 @@ def _patch_time_units() -> None:
     u._ns_patched = True
 
 
+def _no_disk_logs() -> None:
+    """ABIDES always writes ./log/<id>/summary_log.bz2; we only need the order book in memory."""
+    from abides_core.kernel import Kernel
+    Kernel.write_summary_log = lambda self: None
+
+
 def _prepare() -> None:
     _install_pomegranate_shim()
     _patch_time_units()
+    _no_disk_logs()
 
 
 def available() -> bool:
