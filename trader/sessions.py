@@ -31,6 +31,12 @@ class SessionSpec:
     commission: float = 0.001
     history_window: int = 15
     repair_attempts: int = 1
+    holdout: float = 0.15
+    spread_bps: float = 2.0
+    slippage_bps: float = 2.0
+    validate_top: int = 3
+    wf_windows: int = 5
+    assets: list[str] = field(default_factory=lambda: ["SPY", "QQQ", "GLD", "ISF.L", "EEM"])
     resume: str | None = None                       # continue this session (same data, same history)
     seed: list[str] = field(default_factory=list)   # new session that learns from these sessions
 
@@ -104,15 +110,17 @@ def prepare(root: Path, spec: SessionSpec):
         path = session_path(root, spec.resume)
         prev = _read_state(path).get("config") or {}
         # a continued session must keep its original data so results stay comparable
-        for k in ("data", "start", "end", "interval", "oos"):
+        for k in ("data", "start", "end", "interval", "oos", "holdout"):
             if k in prev:
                 setattr(spec, k, prev[k])
+        if "holdout" not in prev:  # sessions created before holdouts existed used all data for research
+            spec.holdout = 0.0
     else:
         path = root / time.strftime("%Y%m%d-%H%M%S")
         while path.exists():
             time.sleep(1); path = root / time.strftime("%Y%m%d-%H%M%S")
 
-    ds = data.load(spec.data, spec.start, spec.end, spec.interval, spec.oos)  # raises on a bad ticker
+    ds = data.load(spec.data, spec.start, spec.end, spec.interval, spec.oos, spec.holdout)  # raises on a bad ticker
     j = Journal(path)
     j.write_control(paused=False, stop=False, hints=[])
     j.update(config={k: v for k, v in asdict(spec).items() if k != "resume"})
@@ -126,7 +134,9 @@ def prepare(root: Path, spec: SessionSpec):
     agent = MockAgent(on_usage) if spec.mock else ClaudeAgent(spec.model, spec.effort, spec.max_tokens, on_usage)
     loop = holder["loop"] = ResearchLoop(agent, ds, j, LoopConfig(
         iterations=spec.iterations, cash=spec.cash, commission=spec.commission, max_cost=spec.max_cost,
-        history_window=spec.history_window, repair_attempts=spec.repair_attempts))
+        history_window=spec.history_window, repair_attempts=spec.repair_attempts, spread_bps=spec.spread_bps,
+        slippage_bps=spec.slippage_bps, validate_top=spec.validate_top, wf_windows=spec.wf_windows,
+        assets=tuple(a.strip() for a in spec.assets if a.strip())))
     return path, loop
 
 
@@ -142,6 +152,26 @@ class Runner:
     @property
     def busy(self) -> bool:
         return bool(self.thread and self.thread.is_alive())
+
+    def validate(self, sid: str, n: int) -> None:
+        if self.busy:
+            raise RuntimeError(f"{self.session} is busy. Wait for it to finish or stop it first.")
+        loop = loop_for_validation(self.root, sid)
+        self.session, self.error = sid, None
+
+        def target():
+            prev_status = loop.j.state.get("status")
+            try:
+                loop.j.update(status="running")
+                loop.validate(n)
+            except Exception as e:
+                self.error = f"{type(e).__name__}: {e}"
+                loop.j.emit("error", f"Validation failed: {self.error}")
+            finally:
+                loop.j.update(status=prev_status if prev_status != "running" else "finished", phase="idle")
+
+        self.thread = threading.Thread(target=target, daemon=True, name=f"validate-{sid}-{n}")
+        self.thread.start()
 
     def start(self, spec: SessionSpec) -> str:
         if self.busy:
@@ -192,3 +222,18 @@ def oos_equity(root: Path, sid: str, n: int) -> dict | None:
         base = seg[0]["value"]
         return [{"time": pt["time"], "value": round(pt["value"] / base * 100, 2)} for pt in seg]
     return {"equity": index(r["chart"]["equity"]), "buy_hold": index(r["chart"]["buy_hold"])}
+
+
+def loop_for_validation(root: Path, sid: str):
+    """A ResearchLoop bound to an existing session, for on-demand validation (no agent, no config changes)."""
+    from . import data
+    from .loop import LoopConfig, ResearchLoop
+
+    path = session_path(root, sid)
+    cfg = {**asdict(SessionSpec()), **(_read_state(path).get("config") or {})}
+    if "holdout" not in (_read_state(path).get("config") or {}):
+        cfg["holdout"] = 0.0
+    ds = data.load(cfg["data"], cfg["start"], cfg["end"], cfg["interval"], cfg["oos"], cfg["holdout"])
+    return ResearchLoop(None, ds, Journal(path), LoopConfig(
+        cash=cfg["cash"], commission=cfg["commission"], spread_bps=cfg["spread_bps"], slippage_bps=cfg["slippage_bps"],
+        wf_windows=cfg["wf_windows"], assets=tuple(cfg["assets"])))

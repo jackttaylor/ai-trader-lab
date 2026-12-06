@@ -43,6 +43,12 @@ class StartIn(BaseModel):
     commission: float = 0.001
     history_window: int = 15
     repair_attempts: int = 1
+    holdout: float = 0.15
+    spread_bps: float = 2.0
+    slippage_bps: float = 2.0
+    validate_top: int = 3
+    wf_windows: int = 5
+    assets: list[str] = ["SPY", "QQQ", "GLD", "ISF.L", "EEM"]
     mode: str = "new"          # new | resume | seed
     sessions: list[str] = []   # resume: exactly one; seed: one or more
 
@@ -148,7 +154,7 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
         if not d.exists():
             raise HTTPException(404)
         out = {"n": n}
-        for name in ("proposal", "result", "review"):
+        for name in ("proposal", "result", "review", "validation"):
             p = d / f"{name}.json"
             out[name] = _read_json(p) if p.exists() else None
         out["has_report"] = (d / "report.html").exists()
@@ -185,6 +191,17 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
 
         return StreamingResponse(gen(), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/api/validate/{n}")
+    def validate(n: int, session: str | None = None):
+        sid = sdir(session).name
+        try:
+            runner.validate(sid, n)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        except Exception as e:
+            raise HTTPException(400, f"{type(e).__name__}: {e}")
+        return {"started": True}
 
     @app.post("/api/control")
     def control(c: ControlIn, session: str | None = None):

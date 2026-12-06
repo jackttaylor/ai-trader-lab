@@ -37,3 +37,16 @@ def test_mock_loop(tmp_path):
     assert j.events_path.read_text(encoding="utf-8").count("\"type\": \"result\"") == 2
     assert j.state["iterations"][0].get("note")  # filled in by the second proposal
     assert j.state["usage"]["calls"] == 2
+
+
+def test_validation_suite(tmp_path):
+    from trader.sessions import SessionSpec, prepare
+    spec = SessionSpec(data="builtin:GOOG", iterations=2, mock=True, validate_top=1, assets=["builtin:EURUSD"])
+    path, loop = prepare(tmp_path, spec)
+    loop.agent.delay = 0
+    loop.run()
+    validated = [it for it in loop.j.state["iterations"] if it.get("validation")]
+    assert len(validated) == 1
+    v = validated[0]["validation"]
+    assert v["grade"] in "ABCDF" and v["holdout_sharpe"] is not None and v["wf"]
+    assert len(loop.ds.holdout) > 0 and len(loop.ds.full) == len(loop.ds.df) + len(loop.ds.holdout)

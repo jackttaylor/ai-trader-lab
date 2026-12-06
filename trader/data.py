@@ -19,8 +19,13 @@ CACHE_DIR = Path("data_cache")
 @dataclass
 class Dataset:
     name: str
-    df: pd.DataFrame
-    split_index: int  # first row of the out-of-sample segment
+    df: pd.DataFrame                 # research data the agent sees (in-sample + out-of-sample)
+    split_index: int                 # first row of the out-of-sample segment
+    holdout: pd.DataFrame | None = None  # final period the agent never sees; only validation touches it
+
+    @property
+    def full(self) -> pd.DataFrame:
+        return self.df if self.holdout is None or self.holdout.empty else pd.concat([self.df, self.holdout])
 
     @property
     def in_sample(self) -> pd.DataFrame:
@@ -38,6 +43,8 @@ class Dataset:
             f"Dataset {self.name}: {len(df)} bars from {df.index[0].date()} to {df.index[-1].date()}. "
             f"In-sample: {len(is_)} bars ({is_.index[0].date()} to {is_.index[-1].date()}), buy & hold {bh(is_):.1f}%. "
             f"Out-of-sample: {len(oos)} bars ({oos.index[0].date()} to {oos.index[-1].date()}), buy & hold {bh(oos):.1f}%."
+            + (f" A final holdout of {len(self.holdout)} later bars is hidden from you and used only to validate winners."
+               if self.holdout is not None and len(self.holdout) else "")
         )
 
 
@@ -55,7 +62,7 @@ def _normalise(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def load(source: str, start: str | None = None, end: str | None = None,
-         interval: str = "1d", oos_fraction: float = 0.3) -> Dataset:
+         interval: str = "1d", oos_fraction: float = 0.3, holdout_fraction: float = 0.15) -> Dataset:
     if source.startswith("builtin:"):
         import backtesting.test as bt_test
         df = getattr(bt_test, source.split(":", 1)[1]).copy()
@@ -70,8 +77,10 @@ def load(source: str, start: str | None = None, end: str | None = None,
         df = df[df.index <= pd.Timestamp(end)]
     if len(df) < 300:
         raise ValueError(f"{source}: only {len(df)} bars, need at least 300")
-    split = int(len(df) * (1 - oos_fraction))
-    return Dataset(name=source, df=df, split_index=split)
+    hold_n = int(len(df) * holdout_fraction) if holdout_fraction and holdout_fraction > 0 else 0
+    research, holdout = (df.iloc[:-hold_n], df.iloc[-hold_n:]) if hold_n else (df, None)
+    split = int(len(research) * (1 - oos_fraction))
+    return Dataset(name=source, df=research, split_index=split, holdout=holdout)
 
 
 def _download(ticker: str, start, end, interval) -> pd.DataFrame:

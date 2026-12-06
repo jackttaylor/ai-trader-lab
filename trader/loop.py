@@ -5,10 +5,11 @@ proposes the next. Context sent to Claude is a compact numeric table, not prose.
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import dataclass
 
-from .backtest import run_backtest, score
+from .backtest import run_backtest, run_validation, score
 from .data import Dataset
 from .journal import Journal
 
@@ -22,6 +23,11 @@ class LoopConfig:
     history_window: int = 15
     max_lessons: int = 12
     max_cost: float | None = None  # USD; stop when the session's API spend passes this
+    spread_bps: float = 2.0        # bid/ask spread paid on every fill
+    slippage_bps: float = 2.0      # extra adverse price move per fill
+    validate_top: int = 3          # validate this many leaders when the session ends
+    wf_windows: int = 5
+    assets: tuple = ("SPY", "QQQ", "GLD", "ISF.L", "EEM")
 
 
 def _n(v, d=2):
@@ -47,6 +53,25 @@ def auto_verdict(result: dict, best: float | None) -> str:
     if s >= 0.5 and (beats_bh or best is None or s >= best):
         return "promising"
     return "rejected" if s < 0.2 else "inconclusive"
+
+
+def validation_summary(v: dict) -> dict:
+    """Compact numbers for the record/dashboard. Holdout is included here but never sent to the agent."""
+    if not v.get("ok"):
+        return {"error": v.get("error")}
+    g = v.get("grade") or {}
+    h = ((v.get("holdout") or {}).get("holdout")) or {}
+    wf = v.get("walkforward") or {}
+    a = v.get("assets") or {}
+    rb = v.get("robustness") or {}
+    co = {l["multiplier"]: l.get("sharpe") for l in (v.get("costs") or {}).get("levels", [])}
+    st = [x for x in (v.get("stress") or {}).get("scenarios", []) if x.get("max_dd_pct") is not None]
+    return {"grade": g.get("grade"), "passed": g.get("passed"), "total": g.get("total"),
+            "holdout_sharpe": h.get("sharpe"), "holdout_return_pct": h.get("return_pct"), "holdout_bh_pct": h.get("buy_hold_pct"),
+            "wf": f"{wf.get('positive')}/{wf.get('count')}" if wf.get("count") else None, "wf_mean_sharpe": wf.get("mean_sharpe"),
+            "assets": f"{a.get('positive')}/{a.get('count')}" if a.get("count") else None,
+            "robust": rb.get("stable_share"), "sharpe_2x_costs": co.get(2),
+            "worst_stress_dd": min((x["max_dd_pct"] for x in st), default=None)}
 
 
 class ResearchLoop:
@@ -80,6 +105,15 @@ class ResearchLoop:
                  f"Iteration {st['iteration']}/{st['max_iterations']}. Leaderboard (OOS Sharpe): {board}",
                  f"Lessons:\n{lessons}",
                  f"Experiments (latest last):\n{hist}"]
+        vals = [it for it in st["iterations"] if it.get("validation", {}).get("grade")]
+        if vals:
+            # holdout results are deliberately NOT shown to the agent, so it can't overfit to them
+            parts.insert(3, "Robustness checks on leaders (walk-forward windows positive, other markets positive, "
+                            "param-nudge stability, Sharpe at 2x costs):\n" + "\n".join(
+                f"#{it['n']} {it['name']}: WF {it['validation'].get('wf')} (mean sh {it['validation'].get('wf_mean_sharpe')}), "
+                f"markets {it['validation'].get('assets')}, robust {it['validation'].get('robust')}, "
+                f"2x-cost sh {it['validation'].get('sharpe_2x_costs')}, worst stress DD {it['validation'].get('worst_stress_dd')}%"
+                for it in vals[-6:]))
         prior = st.get("prior") or []
         if prior:
             parts.insert(3, "Best results from earlier sessions (their dataset is shown; re-test rather than assume):\n" + "\n".join(
@@ -135,9 +169,31 @@ class ResearchLoop:
                 j.state["iterations"].append({"n": n, "name": "(aborted)", "error": str(e)[:300],
                                               "verdict": "broken", "score": None})
                 j.update()
+        if not j.read_control().get("stop") and self.cfg.validate_top > 0:
+            for e in j.state["leaderboard"][: self.cfg.validate_top]:
+                if j.read_control().get("stop"):
+                    break
+                it = next(x for x in j.state["iterations"] if x["n"] == e["n"])
+                if not it.get("validation"):
+                    self.validate(e["n"])
         stopped = j.read_control().get("stop")
         j.update(status="stopped" if stopped else "finished", phase="idle", current=None)
         j.emit("session_end", {"best": j.state["leaderboard"][:1], "usage": j.state.get("usage")})
+
+    def validate(self, n: int, checks: list[str] | None = None) -> dict:
+        """Holdout, walk-forward, other markets, costs, robustness and stress tests for iteration n."""
+        j = self.j
+        it = next(x for x in j.state["iterations"] if x["n"] == n)
+        j.set_phase("validating", f"#{n} {it['name']}: holdout, walk-forward, markets, costs, robustness, stress")
+        proposal = json.loads((j.iter_dir(n) / "proposal.json").read_text(encoding="utf-8"))
+        v = run_validation(proposal, it.get("best_params") or {}, self.ds, j.iter_dir(n), cash=self.cfg.cash,
+                           commission=self.cfg.commission, spread_bps=self.cfg.spread_bps,
+                           slippage_bps=self.cfg.slippage_bps, wf_windows=self.cfg.wf_windows,
+                           assets=list(self.cfg.assets), checks=checks)
+        it["validation"] = validation_summary(v)
+        j.update()
+        j.emit("validation", {"n": n, "name": it["name"], **it["validation"]})
+        return v
 
     def _apply_previous_note(self, proposal: dict) -> None:
         """Attach Claude's one-line judgement of the previous run to that run."""
@@ -175,7 +231,7 @@ class ResearchLoop:
             j.set_phase("backtesting", f"Optimising in-sample, testing out-of-sample (attempt {attempt+1})")
             t0 = time.time()
             result = run_backtest(proposal["code"], proposal["param_grid"], self.ds, j.iter_dir(n), n,
-                                  self.cfg.cash, self.cfg.commission)
+                                  self.cfg.cash, self.cfg.commission, self.cfg.spread_bps, self.cfg.slippage_bps)
             if result.get("ok"):
                 break
             j.emit("error", {"message": result.get("error")})

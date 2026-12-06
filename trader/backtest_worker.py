@@ -91,7 +91,10 @@ def run(job: dict) -> dict:
     split = job["split_index"]
     is_df, oos_df = df.iloc[:split], df.iloc[split:]
     Strat = build_strategy(job["code"])
-    kw = dict(cash=job.get("cash", 100_000), commission=job.get("commission", 0.001),
+    # costs: commission + slippage are charged per fill; spread widens every fill price
+    kw = dict(cash=job.get("cash", 100_000),
+              commission=job.get("commission", 0.001) + job.get("slippage_bps", 0) / 1e4,
+              spread=job.get("spread_bps", 0) / 1e4,
               exclusive_orders=job.get("exclusive_orders", False), finalize_trades=True)
 
     # 1) optimise on in-sample only (if the agent supplied a grid)
