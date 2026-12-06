@@ -202,7 +202,7 @@ def all_results(root: Path) -> list[dict]:
             rows.append({"session": sess["id"], "data": sess["data"], "n": it.get("n"), "name": it.get("name"),
                          "score": it.get("score"), "sharpe": o.get("sharpe"), "return_pct": o.get("return_pct"),
                          "buy_hold_pct": o.get("buy_hold_pct"), "max_dd_pct": o.get("max_dd_pct"),
-                         "trades": o.get("trades"), "verdict": it.get("verdict")})
+                         "trades": o.get("trades"), "verdict": it.get("verdict"), "validation": it.get("validation")})
     return rows
 
 

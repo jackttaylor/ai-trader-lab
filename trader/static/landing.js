@@ -99,6 +99,9 @@ form.addEventListener("submit", async (e) => {
     history_window: num("history_window"), repair_attempts: num("repair_attempts"),
     mock: form.mock.checked, iterations: num("iterations"), max_cost: num("max_cost"),
     cash: num("cash"), commission: num("commission"),
+    holdout: num("holdout"), validate_top: num("validate_top"), spread_bps: num("spread_bps"),
+    slippage_bps: num("slippage_bps"), wf_windows: num("wf_windows"),
+    assets: form.assets.value.split(",").map((a) => a.trim()).filter(Boolean),
   };
   const btn = form.querySelector("button.go");
   btn.disabled = true; btn.textContent = "▶ LOADING DATA…";
@@ -178,7 +181,9 @@ function renderTop(top) {
       <td class="num muted">${fmt(r.buy_hold_pct, 1)}</td>
       <td class="num">${fmt(r.max_dd_pct, 1)}</td>
       <td class="num">${r.trades ?? "–"}</td>
-    </tr>`).join("") || `<tr><td colspan="8" class="muted">No ranked strategies yet. A run needs 8+ out-of-sample trades to rank.</td></tr>`;
+      <td class="num">${fmt(r.validation?.holdout_sharpe)}</td>
+      <td>${r.validation?.grade ? `<span class="grade g${esc(r.validation.grade)}">${esc(r.validation.grade)}</span>` : ""}</td>
+    </tr>`).join("") || `<tr><td colspan="10" class="muted">No ranked strategies yet. A run needs 8+ out-of-sample trades to rank.</td></tr>`;
   document.querySelectorAll("#top tbody tr[data-s]").forEach((tr) =>
     tr.addEventListener("click", () => (location.href = `/dashboard?session=${encodeURIComponent(tr.dataset.s)}`)));
 }
@@ -239,7 +244,8 @@ window.addEventListener("resize", () => { lastOverview = ""; refreshOverview(); 
 
 /* ---------- launcher defaults from Settings ---------- */
 const LAUNCH_FIELDS = ["data", "start", "end", "interval", "oos", "model", "effort", "max_tokens", "history_window",
-  "repair_attempts", "iterations", "max_cost", "cash", "commission"];
+  "repair_attempts", "iterations", "max_cost", "cash", "commission", "holdout", "validate_top", "spread_bps",
+  "slippage_bps", "wf_windows", "assets"];
 let defaultsApplied = false, userEdited = false;
 form.addEventListener("input", () => (userEdited = true));
 function applyLaunchDefaults(set) {
@@ -262,3 +268,5 @@ $("#save-defaults").addEventListener("click", async () => {
   $("#save-defaults").textContent = "✓ SAVED AS DEFAULTS";
   setTimeout(() => ($("#save-defaults").textContent = "SAVE THESE AS MY DEFAULTS"), 2000);
 });
+
+/* grades share the dashboard styles */

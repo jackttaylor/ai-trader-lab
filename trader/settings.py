@@ -26,6 +26,8 @@ DEFAULTS: dict = {
         "data": "SPY", "start": "2005-01-01", "end": "", "interval": "1d", "oos": 0.3,
         "model": "claude-sonnet-5-5", "effort": "low", "max_tokens": 12000, "history_window": 15,
         "repair_attempts": 1, "iterations": 10, "max_cost": 2, "cash": 100000, "commission": 0.001,
+        "holdout": 0.15, "validate_top": 3, "spread_bps": 2, "slippage_bps": 2, "wf_windows": 5,
+        "assets": "SPY, QQQ, GLD, ISF.L, EEM",
     },
 }
 

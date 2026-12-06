@@ -67,6 +67,8 @@ def cmd_run(a):
         iterations=a.iterations or 10, max_cost=a.max_cost, model=a.model, effort=a.effort,
         max_tokens=a.max_tokens, mock=a.mock, cash=a.cash, commission=a.commission,
         resume=Path(a.resume).name if a.resume else None, seed=a.seed or [],
+        holdout=a.holdout, spread_bps=a.spread_bps, slippage_bps=a.slippage_bps, validate_top=a.validate_top,
+        wf_windows=a.wf_windows, assets=[x.strip() for x in a.assets.split(",") if x.strip()],
     )
     session, loop = prepare(RUNS, spec)
     if not a.no_dashboard:
@@ -108,6 +110,12 @@ def main():
     r.add_argument("--max-cost", type=float, help="stop once this launch has spent this many USD")
     r.add_argument("--cash", type=float, default=100_000)
     r.add_argument("--commission", type=float, default=0.001)
+    r.add_argument("--holdout", type=float, default=0.15, help="final share of data hidden from the agent")
+    r.add_argument("--spread-bps", type=float, default=2.0)
+    r.add_argument("--slippage-bps", type=float, default=2.0)
+    r.add_argument("--validate-top", type=int, default=3, help="validate this many leaders at the end")
+    r.add_argument("--wf-windows", type=int, default=5)
+    r.add_argument("--assets", default="SPY,QQQ,GLD,ISF.L,EEM", help="other markets for validation")
     r.add_argument("--mock", action="store_true", help="offline agent, no API calls")
     r.add_argument("--resume", help="continue an existing session (folder name or path)")
     r.add_argument("--seed", nargs="*", help="new session that learns from these earlier sessions")

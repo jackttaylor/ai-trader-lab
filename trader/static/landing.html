@@ -79,6 +79,18 @@
       </div>
     </div>
 
+
+    <div class="card">
+      <h2><span>[L-04b] Validation &amp; costs</span><span class="tag">NO API COST</span></h2>
+      <div class="fields">
+        <label>Final holdout share <input name="holdout" type="number" step="0.05" min="0" max="0.4" value="0.15"><small>Last part of the data, hidden from the agent; only winners see it</small></label>
+        <label>Validate top N at the end <input name="validate_top" type="number" min="0" max="20" value="3"><small>0 = only validate on demand</small></label>
+        <label>Spread (bps) <input name="spread_bps" type="number" min="0" max="200" step="0.5" value="2"><small>1 bp = 0.01%, paid on every fill</small></label>
+        <label>Slippage (bps) <input name="slippage_bps" type="number" min="0" max="200" step="0.5" value="2"><small>Extra adverse price per fill</small></label>
+        <label>Walk-forward windows <input name="wf_windows" type="number" min="2" max="12" value="5"></label>
+        <label>Other markets to test <input name="assets" value="SPY, QQQ, GLD, ISF.L, EEM"><small>Comma-separated Yahoo tickers (ISF.L = FTSE 100 ETF)</small></label>
+      </div>
+    </div>
     <div class="card">
       <h2><span>[L-04] Mission parameters</span></h2>
       <div class="fields">
@@ -99,7 +111,7 @@
       <div class="card">
         <h2><span>[L-05] Top strategies // out-of-sample</span><span class="tag">ALL SESSIONS</span></h2>
         <div class="tscroll"><table id="top">
-          <thead><tr><th>#</th><th>Strategy</th><th>Data</th><th class="num">Sharpe</th><th class="num">Return %</th><th class="num">B&amp;H %</th><th class="num">Max DD %</th><th class="num">Trades</th></tr></thead>
+          <thead><tr><th>#</th><th>Strategy</th><th>Data</th><th class="num">Sharpe</th><th class="num">Return %</th><th class="num">B&amp;H %</th><th class="num">Max DD %</th><th class="num">Trades</th><th class="num">Holdout</th><th>Grade</th></tr></thead>
           <tbody></tbody>
         </table></div>
       </div>
