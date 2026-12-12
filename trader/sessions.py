@@ -100,7 +100,7 @@ def _gather_prior(root: Path, sids: list[str], max_rows: int = 12, max_lessons: 
     return rows[:max_rows], lessons[-max_lessons:]
 
 
-def prepare(root: Path, spec: SessionSpec):
+def prepare(root: Path, spec: SessionSpec, agent=None):
     """Build the journal, dataset, agent and loop for a spec. Returns (session_path, loop)."""
     from . import data
     from .agent import ClaudeAgent, MockAgent
@@ -131,7 +131,8 @@ def prepare(root: Path, spec: SessionSpec):
 
     holder = {}
     on_usage = lambda u: holder["loop"].record_usage(u)
-    agent = MockAgent(on_usage) if spec.mock else ClaudeAgent(spec.model, spec.effort, spec.max_tokens, on_usage)
+    if agent is None:
+        agent = MockAgent(on_usage) if spec.mock else ClaudeAgent(spec.model, spec.effort, spec.max_tokens, on_usage)
     loop = holder["loop"] = ResearchLoop(agent, ds, j, LoopConfig(
         iterations=spec.iterations, cash=spec.cash, commission=spec.commission, max_cost=spec.max_cost,
         history_window=spec.history_window, repair_attempts=spec.repair_attempts, spread_bps=spec.spread_bps,
@@ -173,15 +174,19 @@ class Runner:
         self.thread = threading.Thread(target=target, daemon=True, name=f"validate-{sid}-{n}")
         self.thread.start()
 
-    def start(self, spec: SessionSpec) -> str:
+    def start(self, spec: SessionSpec, agent=None, after=None) -> str:
+        """Start a loop in the background. `agent` overrides Claude (e.g. ManualAgent for pasted code);
+        `after(loop)` runs once the loop has finished."""
         if self.busy:
             raise RuntimeError(f"Session {self.session} is still running. Stop it first.")
-        path, loop = prepare(self.root, spec)
+        path, loop = prepare(self.root, spec, agent)
         self.session, self.error = path.name, None
 
         def target():
             try:
                 loop.run()
+                if after:
+                    after(loop)
             except Exception as e:  # surface on the launcher page
                 self.error = f"{type(e).__name__}: {e}"
                 loop.j.update(status="crashed")

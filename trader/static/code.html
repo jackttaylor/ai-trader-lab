@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader Lab // Your code</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%225%22 fill=%22%2319e68c%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/landing.css">
+<script src="/static/theme.js"></script>
+<script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+<style>
+  main.code { grid-template-columns: minmax(0, 1.15fr) minmax(380px, 1fr); }
+  @media (max-width: 1100px) { main.code { grid-template-columns: 1fr; } }
+  #code { min-height: 420px; height: 52vh; color: var(--text-primary); font: 12.5px/1.5 var(--mono); tab-size: 4; white-space: pre; overflow: auto; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row button { width: auto; margin: 0; border: 1px solid var(--border-hi); border-radius: 8px; padding: 6px 12px; }
+  .row .spacer { flex: 1; }
+  #params input { width: 100%; min-width: 90px; }
+  #params td { vertical-align: middle; }
+  .err { color: var(--down); font-size: 11.5px; margin: 6px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; font-family: var(--mono); }
+  .okmsg { color: var(--up); font-size: 11.5px; margin: 6px 0 0; font-family: var(--mono); }
+  .dropped { font-family: var(--mono); font-size: 11px; color: var(--dim); margin: 6px 0 0; padding-left: 14px; max-height: 110px; overflow: auto; }
+  .dropped li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin: 4px 0 8px; }
+  .tile { border: 1px solid var(--border); padding: 7px 9px; min-width: 0; }
+  .tile > span { display: block; font-size: 9px; letter-spacing: .14em; color: var(--dim); font-family: var(--mono); text-transform: uppercase; }
+  .tile b { display: block; font-family: var(--mono); font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #eq { height: 240px; }
+  .links { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; margin-top: 8px; }
+  .hidden { display: none !important; }
+  .fields .full { grid-column: 1 / -1; }
+  #phase { font-family: var(--mono); font-size: 11px; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/">◂ LAUNCHER</a>
+  <div class="brand"><span class="logo">◉</span> AI TRADER LAB <span class="dim">// YOUR CODE</span></div>
+  <div class="status"><span id="run-pill" class="pill">idle</span></div>
+  <a class="back" href="/paper">◎ PAPER</a>
+  <a class="back" href="/dashboard" id="to-dash">DASHBOARD ▸</a>
+  <div class="kpis">
+    <div class="kpi"><span class="label">API COST</span><span class="value">$0</span></div>
+    <div class="kpi"><span class="label">OOS SHARPE</span><span id="k-sharpe" class="value">–</span></div>
+    <div class="kpi"><span class="label">GRADE</span><span id="k-grade" class="value">–</span></div>
+  </div>
+</header>
+
+<main class="code">
+  <section class="col">
+    <div class="card">
+      <h2><span>[C-01] Paste a backtesting.py strategy</span><span class="tag">RUNS LOCALLY · NO API</span></h2>
+      <textarea id="code" spellcheck="false" autocomplete="off" placeholder="Paste a class that subclasses Strategy, with init() and next(). Whole scripts are fine: Backtest(...), print() and plot() lines are skipped."></textarea>
+      <div class="row">
+        <button id="check" type="button">✓ CHECK CODE</button>
+        <button id="example" type="button" class="secondary">EXAMPLE</button>
+        <span class="spacer"></span>
+        <span class="muted" id="saved"></span>
+      </div>
+      <p class="err" id="check-err"></p>
+      <p class="okmsg" id="check-ok"></p>
+      <ul class="dropped" id="dropped"></ul>
+      <p class="muted" style="margin: 8px 0 0">Indicators ready to use without imports: SMA, EMA, STD, RSI, ATR, BBANDS, MACD, ROC, DONCHIAN, ZSCORE, crossover, cross, barssince, np, pd, math. Imports allowed: numpy, pandas, math, statistics, backtesting, backtesting.lib.</p>
+    </div>
+
+    <div class="card">
+      <h2><span>[C-02] Parameters</span><span class="tag" id="p-tag">CHECK CODE FIRST</span></h2>
+      <div class="tscroll"><table id="params">
+        <thead><tr><th>Param</th><th class="num">Default</th><th>Try values (optimised in-sample)</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+      <p class="muted" style="margin: 6px 0 0">Leave blank to keep the default. <b>10,20,30</b> or a range <b>5:50:5</b> (start:stop:step). The best combo on in-sample data is then judged on unseen out-of-sample data.</p>
+    </div>
+  </section>
+
+  <section class="col">
+    <form id="form" class="card">
+      <h2><span>[C-03] Data &amp; costs</span></h2>
+      <div class="fields">
+        <label class="full">Session
+          <select name="session" id="session"><option value="">New session</option></select>
+          <small>Adding to an existing session reuses its data, so results compare with its other runs</small>
+        </label>
+        <label class="ds">Ticker / source
+          <input name="data" list="tickers" value="SPY" required>
+          <datalist id="tickers">
+            <option value="SPY"><option value="QQQ"><option value="IWM"><option value="AAPL"><option value="MSFT">
+            <option value="NVDA"><option value="GLD"><option value="BTC-USD"><option value="ETH-USD"><option value="EURUSD=X">
+            <option value="builtin:GOOG"><option value="builtin:EURUSD">
+          </datalist>
+          <small>Yahoo ticker, builtin:GOOG (offline) or csv:C:\path\file.csv</small>
+        </label>
+        <label class="ds">Start date <input name="start" type="date" value="2005-01-01"></label>
+        <label class="ds">End date <input name="end" type="date"><small>Blank = today</small></label>
+        <label class="ds">Bar interval
+          <select name="interval"><option>1d</option><option>1wk</option><option>1h</option><option>30m</option><option>15m</option></select>
+        </label>
+        <label class="ds">Out-of-sample share <input name="oos" type="number" step="0.05" min="0.1" max="0.6" value="0.3"></label>
+        <label class="ds">Holdout share <input name="holdout" type="number" step="0.05" min="0" max="0.4" value="0.15"><small>Hidden until validation</small></label>
+        <label>Starting cash <input name="cash" type="number" min="100" step="100" value="100000"></label>
+        <label>Commission <input name="commission" type="number" step="0.0005" min="0" value="0.001"><small>0.001 = 0.1% per fill</small></label>
+        <label>Spread (bps) <input name="spread_bps" type="number" step="0.5" min="0" value="2"></label>
+        <label>Slippage (bps) <input name="slippage_bps" type="number" step="0.5" min="0" value="2"></label>
+        <label class="full">Name <input name="name" placeholder="Defaults to your class name" maxlength="80"></label>
+      </div>
+    </form>
+
+    <div class="card">
+      <h2><span>[C-04] Run</span></h2>
+      <div class="fields">
+        <label class="check"><input type="checkbox" id="validate"> Also run the validation suite (holdout, walk-forward, other markets, 2x costs, robustness, stress) → A–F grade</label>
+        <label class="check"><input type="checkbox" id="paper"> Then paper trade it with fake money</label>
+        <label class="pp">Paper symbol <input id="paper_symbol" placeholder="Same as the data"><small>builtin: data replays the holdout</small></label>
+        <label class="pp">Paper cash <input id="paper_cash" type="number" min="100" step="100" placeholder="From settings"></label>
+      </div>
+      <button class="go" id="run" type="button">▶ BACKTEST MY CODE</button>
+      <p class="err" id="run-err"></p>
+    </div>
+
+    <div class="card" id="result-card">
+      <h2><span>[C-05] <span id="r-title">Result</span></span><span class="tag" id="r-tag"></span></h2>
+      <p id="phase" class="muted">Nothing run yet.</p>
+      <div class="tiles">
+        <div class="tile"><span>OOS Sharpe</span><b id="t-sharpe">–</b></div>
+        <div class="tile"><span>OOS return</span><b id="t-ret">–</b></div>
+        <div class="tile"><span>Buy &amp; hold</span><b id="t-bh">–</b></div>
+        <div class="tile"><span>Max DD</span><b id="t-dd">–</b></div>
+        <div class="tile"><span>Trades</span><b id="t-trades">–</b></div>
+        <div class="tile"><span>IS Sharpe</span><b id="t-is">–</b></div>
+        <div class="tile"><span>Grade</span><b id="t-grade">–</b></div>
+      </div>
+      <div class="legend"><span><i class="swatch strat"></i>EQUITY</span><span><i class="swatch bh"></i>BUY &amp; HOLD</span><span id="r-params" class="muted"></span></div>
+      <div id="eq" class="chart"></div>
+      <p class="err" id="r-err"></p>
+      <div class="links">
+        <a id="l-dash" class="hidden" href="#">OPEN IN DASHBOARD ▸</a>
+        <a id="l-report" class="hidden" href="#" target="_blank" rel="noopener">QUANTSTATS TEAR SHEET ↗</a>
+        <a id="l-paper" class="hidden" href="#">PAPER ACCOUNT ▸</a>
+      </div>
+    </div>
+  </section>
+</main>
+<footer><span class="ok-dot">●</span> <span id="clock"></span> · Your code runs in a separate Python process with a timeout, on this computer. Research tool only; not investment advice.</footer>
+<script src="/static/code.js"></script>
+</body>
+</html>

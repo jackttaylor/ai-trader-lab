@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -11,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from . import manual, sandbox
 from . import settings as site_settings
 from .agent import PRICES
 from .journal import Journal, latest_session
@@ -34,6 +36,32 @@ class PaperIn(BaseModel):
     symbol: str | None = None
     cash: float = 10_000
     poll_seconds: int | None = None
+
+
+class CodeCheckIn(BaseModel):
+    code: str
+
+
+class CodeRunIn(BaseModel):
+    code: str
+    name: str = ""
+    grid: dict[str, str] = {}      # param -> "10,20,30" or "10:50:10"; blank = keep the default
+    session: str | None = None     # add to this session (keeps its data); None = new session
+    data: str = "SPY"
+    start: str | None = None
+    end: str | None = None
+    interval: str = "1d"
+    oos: float = 0.3
+    holdout: float = 0.15
+    cash: float = 100_000
+    commission: float = 0.001
+    spread_bps: float = 2.0
+    slippage_bps: float = 2.0
+    validate_run: bool = False
+    paper: bool = False
+    paper_symbol: str | None = None
+    paper_cash: float | None = None
+    paper_poll: int | None = None
 
 
 class StartIn(BaseModel):
@@ -240,6 +268,83 @@ def create_app(runs_root: Path, runner: Runner | None = None) -> FastAPI:
         j.write_control(hints=hints)
         j.emit("hint_queued", h.text.strip()[:1000])
         return {"queued": len(hints)}
+
+    # ---- your own code ---------------------------------------------------
+    @app.get("/code")
+    def code_page():
+        return FileResponse(STATIC / "code.html")
+
+    @app.post("/api/code/check")
+    def code_check(body: CodeCheckIn):
+        try:
+            return {"ok": True, **manual.prepare_code(body.code)}
+        except sandbox.UnsafeCode as e:
+            return {"ok": False, "error": str(e)}
+
+    @app.post("/api/code/run")
+    def code_run(body: CodeRunIn):
+        try:
+            prep = manual.prepare_code(body.code)
+        except sandbox.UnsafeCode as e:
+            raise HTTPException(400, str(e))
+        defaults = {p["name"]: p["default"] for p in prep["params"]}
+        grid = []
+        try:
+            for k, text in body.grid.items():
+                if k in defaults:
+                    vals = manual.parse_values(text, defaults[k])
+                    if vals:
+                        grid.append({"name": k, "values": vals})
+        except ValueError as e:
+            raise HTTPException(400, f"Param values: {e}")
+        spec = SessionSpec(**body.model_dump(include={"data", "start", "end", "interval", "oos", "holdout", "cash",
+                                                      "commission", "spread_bps", "slippage_bps"}),
+                           iterations=1, repair_attempts=0, validate_top=0,
+                           model=manual.ManualAgent.model)
+        spec.start, spec.end = spec.start or None, spec.end or None
+        if body.session:
+            spec.resume = body.session
+        agent = manual.ManualAgent(manual.proposal(prep, body.name, grid))
+        cfg = site_settings.load()
+        token = uuid.uuid4().hex[:12]  # lets the page tell this run's result from an earlier one
+
+        def after(loop):
+            j = loop.j
+            last = j.state["iterations"][-1] if j.state["iterations"] else {}
+            if body.validate_run and last.get("out_of_sample") and not last.get("validation") \
+                    and not j.read_control().get("stop"):
+                prev = j.state.get("status")
+                j.update(status="running")
+                try:
+                    loop.validate(last["n"])  # always validate when asked, even with too few trades to rank
+                except Exception as e:
+                    j.emit("error", f"Validation failed: {type(e).__name__}: {e}")
+                finally:
+                    j.update(status=prev, phase="idle")
+            pid = err = None
+            if body.paper:
+                try:
+                    if not last.get("out_of_sample"):
+                        raise ValueError(last.get("error") or "the backtest did not finish")
+                    pid = paper.start(j.root.name, last["n"], body.paper_symbol or None,
+                                      body.paper_cash or cfg.get("paper_cash", 10_000),
+                                      body.paper_poll or cfg.get("paper_poll_seconds") or None)
+                    j.emit("control", f"Paper trading started: {pid}")
+                except Exception as e:
+                    err = f"{type(e).__name__}: {e}"
+                    j.emit("error", f"Paper trading not started: {err}")
+            # written last: the page treats this as "run finished"
+            j.update(manual_last={"token": token, "n": last.get("n"), "paper": pid, "paper_error": err})
+
+        try:
+            sid = runner.start(spec, agent=agent, after=after)
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        except (ValueError, SystemExit) as e:
+            raise HTTPException(400, str(e))
+        except Exception as e:
+            raise HTTPException(400, f"{type(e).__name__}: {e}")
+        return {"session": sid, "token": token, "grid": grid, "notes": prep["notes"], "dropped": prep["dropped"]}
 
     # ---- paper trading ---------------------------------------------------
     @app.get("/paper")
