@@ -78,6 +78,7 @@ def build_strategy(code: str):
     import types
     mod = types.ModuleType("trader._agent_strategy")
     mod.AgentStrategy = cls
+    setattr(mod, cls.__name__, cls)  # pasted code may alias `AgentStrategy = MyStrategy`
     sys.modules[mod.__name__] = mod
     cls.__module__ = mod.__name__
     return cls

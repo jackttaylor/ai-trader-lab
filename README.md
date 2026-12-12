@@ -168,6 +168,22 @@ account follows that strategy with its fitted params frozen:
 - Yahoo prices can be delayed about 15 minutes, and daily bars use today's price so far. Nothing is
   ever sent to a broker.
 
+## Your own code (paste in)
+
+Open **⌨ YOUR CODE** on the launcher (or `http://127.0.0.1:8765/code`) and paste a backtesting.py `Strategy`
+class. Whole scripts from the backtesting.py docs are fine: `from backtesting.test import ...`, `Backtest(...)`,
+`bt.run()`, `print()` and `plot()` lines are skipped, and the data you pick on the page is used instead.
+No API calls, no cost.
+
+- **✓ Check code** finds your Strategy class and its numeric class attributes (`n1 = 10`). Type values to try
+  (`10,20,30` or `5:50:5`) and the best combo is picked on in-sample data, then judged out-of-sample.
+- **▶ Backtest my code** runs it as a new session, or adds it to an existing one (same data, so it ranks against
+  Claude's runs). Tick **validation** for the A-F grade and **paper trade** to start a fake-money account
+  straight after. Results also show on the dashboard and paper desk.
+- Same rules as Claude's code: runs in a separate process with a timeout; imports limited to numpy, pandas,
+  math, statistics and backtesting. SMA, EMA, RSI, ATR, BBANDS, MACD, ROC, DONCHIAN, ZSCORE and crossover are
+  available without imports.
+
 ## Safety notes
 
 - Strategy code is written by the model. It's checked against an import/name allowlist and run in a

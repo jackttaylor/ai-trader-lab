@@ -41,5 +41,7 @@ def check(code: str) -> None:
             raise UnsafeCode(f"dunder attribute access '{node.attr}' is not allowed")
         elif isinstance(node, ast.ClassDef) and node.name == CLASS_NAME:
             found_class = True
+        elif isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == CLASS_NAME for t in node.targets):
+            found_class = True  # pasted code: `AgentStrategy = MyStrategy`
     if not found_class:
         raise UnsafeCode(f"code must define `class {CLASS_NAME}(Strategy)`")
